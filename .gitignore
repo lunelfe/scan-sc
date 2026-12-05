@@ -1,0 +1,18 @@
+﻿# Binaires : l'installateur est publie dans les Releases GitHub
+*.exe
+
+# Donnees personnelles, captures et caches
+data/
+debug/
+__pycache__/
+*.pyc
+
+# Sauvegardes et outils tiers
+sauvegarde-avant-traduction/
+outils/
+*.avant-*.py
+
+# Archives
+*.rar
+*.zip
+*.7z

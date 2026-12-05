@@ -1,0 +1,1115 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan SC</title>
+<link rel="icon" href="/drapeau.png">
+<style>
+:root{color-scheme:dark;--bg:#07070f;--panel:#12121d;--panel2:#262634;--line:#4a4a5e;--text:#ece3cc;--muted:#a79f8c;--accent:#e8485c;--sang:#8f1022;--rouge:#d81f38;--ok:#7fce8f;--warn:#e8b45a;--lock:#f08a7d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 "Segoe UI",system-ui,sans-serif}
+h1,h2,legend,.onglets button{font-family:Georgia,"Times New Roman",serif}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--accent)}
+.wrap{max-width:1120px;margin:0 auto;padding:16px 16px 60px}
+header{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+h1{font-size:22px;margin:0;letter-spacing:.02em}
+.sub{color:var(--muted);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:16px 0}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 14px}
+.stat b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+.stat span{color:var(--muted);font-size:13px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--accent)}
+nav{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px;flex-wrap:wrap}
+nav button{background:none;border:0;border-bottom:2px solid transparent;padding:9px 14px;cursor:pointer;color:var(--muted)}
+nav button[aria-selected=true]{color:var(--text);border-color:var(--accent)}
+.filters{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:12px}
+input[type=search],select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 10px;max-width:100%}
+input[type=search]{flex:1 1 220px;min-width:0}
+label.check{display:inline-flex;gap:6px;align-items:center;cursor:pointer;font-size:14px}
+.btn{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.count{color:var(--muted);font-size:13px;margin-bottom:8px}
+.row{background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+.head{display:flex;gap:10px;align-items:center;padding:8px 12px}
+.head input{width:18px;height:18px;flex:none;accent-color:var(--rouge)}
+.toggle{flex:1;min-width:0;background:none;border:0;text-align:left;cursor:pointer;padding:2px 0;display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:space-between;align-items:center}
+.name{font-weight:600;overflow-wrap:anywhere}
+.en{color:var(--muted);font-size:13px;font-weight:400;display:block}
+.meta{font-size:13px;color:var(--muted);text-align:right}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:10px;border:1px solid var(--line);white-space:nowrap}
+.tag.sys{color:#7fc8ff;border-color:#2c5574}
+tr.hors{opacity:.4}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.lock{color:var(--lock)}
+.detail{border-top:1px solid var(--line);padding:8px 12px;overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-size:12px;color:var(--muted);font-weight:500;text-align:left}
+th,td{padding:5px 10px 5px 0;border-bottom:1px solid var(--panel2);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.note{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:6px;padding:9px 12px;margin:0 0 12px;font-size:14px}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.more{display:block;margin:12px auto}
+.photo{flex:none;font-size:13px;padding:4px 10px;text-decoration:none;color:var(--accent);white-space:nowrap}
+.link{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font-size:inherit}
+.cats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.cat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:4px 12px;cursor:pointer;font-size:14px}
+.cat small{color:var(--muted);font-size:12px;margin-left:5px;font-variant-numeric:tabular-nums}
+.cat:hover{border-color:var(--accent)}
+.cat[aria-pressed=true]{background:var(--sang);border-color:var(--accent)}
+.cat[aria-pressed=true] small{color:var(--text)}
+.cats.sub .cat{font-size:13px;padding:3px 10px}
+h2.section{font-size:15px;margin:16px 0 8px;color:var(--text)}
+h2.section small{color:var(--muted);font-weight:400;font-size:13px}
+
+.banniere{display:flex;align-items:center;justify-content:flex-start;flex-wrap:nowrap;gap:18px;padding:12px 20px;border-bottom:4px solid var(--sang);box-shadow:0 2px 0 var(--rouge);
+  background-color:var(--bg);background-image:radial-gradient(1px 1px at 12% 30%,#ece3cc,transparent),radial-gradient(1px 1px at 28% 70%,#a79f8c,transparent),radial-gradient(1px 1px at 41% 22%,#4a4a5e,transparent),radial-gradient(1px 1px at 55% 58%,#ece3cc,transparent),radial-gradient(1px 1px at 67% 18%,#a79f8c,transparent),radial-gradient(1px 1px at 76% 74%,#4a4a5e,transparent),radial-gradient(1px 1px at 88% 40%,#ece3cc,transparent),radial-gradient(1px 1px at 95% 80%,#a79f8c,transparent);background-size:340px 92px}
+.banniere img{width:72px;height:72px;flex:none;mix-blend-mode:screen}
+.banniere h1{font-size:34px;line-height:1.05;margin:0;letter-spacing:.02em}
+.banniere p{margin:3px 0 0;color:var(--rouge);font:italic 14px Georgia,serif}
+.onglets{display:flex;flex-wrap:wrap;gap:4px;padding:10px 12px 0;border-bottom:1px solid var(--sang);background:var(--bg);position:sticky;top:0;z-index:2}
+.onglets button{background:var(--panel2);border:1px solid var(--line);border-bottom:0;border-radius:4px 4px 0 0;padding:8px 18px;cursor:pointer;color:var(--muted);font-size:15px;font-weight:700}
+.onglets button:hover{color:var(--text)}
+.onglets button[aria-selected=true]{background:var(--sang);color:var(--text);border-color:var(--sang)}
+.page[hidden],.avance[hidden]{display:none}
+.boite{background:var(--panel);border:1px solid var(--sang);border-radius:4px;padding:10px 16px 14px;margin:0 0 14px;min-width:0}
+legend{color:var(--accent);font-weight:700;padding:0 6px}
+.ligne{display:grid;grid-template-columns:minmax(150px,240px) minmax(0,1fr) 70px;gap:6px 12px;align-items:center;margin:9px 0}
+.ligne.sans-valeur{grid-template-columns:minmax(150px,240px) minmax(0,1fr)}
+.ligne output{text-align:right;font-variant-numeric:tabular-nums}
+input[type=text],input[type=number]{background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:6px 9px;width:100%;min-width:0}
+.boite select{background:var(--bg);width:100%}
+input[type=number]{max-width:110px}
+input[type=range]{width:100%;accent-color:var(--rouge)}
+input[type=checkbox]{accent-color:var(--rouge)}
+.colonnes{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:2px 16px}
+label.check{padding:4px 0}
+.btn{border-color:var(--sang);border-radius:4px}
+.btn:hover{background:var(--sang);border-color:var(--rouge)}
+.barre{display:flex;flex-wrap:wrap;gap:8px 10px;align-items:center;margin-bottom:10px}
+.avance{display:flex;align-items:center;gap:10px;margin:6px 0 10px;font-size:13px;color:var(--muted)}
+.avance .piste{flex:1;max-width:420px;height:8px;background:var(--panel2);border:1px solid var(--line);border-radius:5px;overflow:hidden}
+.avance i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--sang),var(--accent));transition:width .4s ease}
+.avance.indetermine i{width:30%!important;animation:va-et-vient 1.2s ease-in-out infinite alternate}
+.avance.fini i{background:var(--ok)}
+.avance span{font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@keyframes va-et-vient{from{margin-left:0}to{margin-left:70%}}
+@media (prefers-reduced-motion:reduce){.avance i{transition:none}.avance.indetermine i{animation:none;width:100%!important;opacity:.5}}
+.barre .btn.principal{background:var(--sang);font-weight:600}
+#journal{background:var(--bg);border:1px solid var(--sang);border-radius:4px;padding:10px 12px;margin:0;height:min(56vh,520px);overflow:auto;font:14px/1.5 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.nav-plans{margin-top:10px}
+.ressources{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:0 14px}
+.ressources h3{grid-column:1/-1;font:700 13px Georgia,serif;color:var(--muted);margin:10px 0 2px;text-transform:uppercase;letter-spacing:.06em}
+.ressources small{color:var(--muted);font-variant-numeric:tabular-nums;margin-left:4px}
+.ingr{display:inline-flex;align-items:center;gap:5px;font-size:13px;padding:2px 9px;border-radius:12px;border:1px solid var(--line);margin:2px 4px 2px 0;cursor:pointer;white-space:nowrap}
+.ingr.a{border-color:var(--ok);color:var(--ok)}
+.ingr.manque{border-color:var(--lock);color:var(--lock)}
+.ingr input{margin:0;width:14px;height:14px}
+.fab .head{flex-wrap:wrap}
+.fab .recette{flex-basis:100%;padding-left:28px}
+.courses td:first-child{width:28px}
+.resultats h3{font:700 15px Georgia,serif;margin:14px 0 6px}
+.resultats h3 small{color:var(--muted);font:400 13px "Segoe UI",sans-serif}
+.phrase{display:grid;grid-template-columns:minmax(150px,220px) minmax(0,1fr) auto;gap:4px 10px;align-items:center;margin:8px 0}
+.phrase .vars{grid-column:2/-1;font-size:12px;color:var(--muted);margin-top:-2px}
+.phrase .vars code{background:var(--panel2);border-radius:3px;padding:0 4px;color:var(--text);cursor:pointer}
+.phrase .actions{display:flex;gap:6px}
+.phrase .actions .btn{padding:5px 10px}
+.phrase.modifiee label::after{content:" ●";color:var(--warn)}
+.phrase.coupee input{border-color:var(--lock)}
+@media (max-width:640px){.phrase{grid-template-columns:1fr}.phrase .vars{grid-column:1}}
+@media (max-width:640px){.ligne,.ligne.sans-valeur{grid-template-columns:1fr}.ligne output{text-align:left}.banniere h1{font-size:26px}.banniere img{width:56px;height:56px}}
+</style>
+</head>
+<body>
+<header class="banniere">
+  <img src="/drapeau.png" alt="">
+  <div><h1>SCAN SC</h1><p>Sous le pavillon noir, à l'écoute de l'espace</p></div>
+</header>
+<div class="onglets" role="tablist" aria-label="Sections">
+  <button role="tab" data-page="scan" aria-selected="true">Scan</button>
+  <button role="tab" data-page="voix" aria-selected="false">Voix</button>
+  <button role="tab" data-page="phrases" aria-selected="false">Phrases</button>
+  <button role="tab" data-page="lecture" aria-selected="false">Lecture</button>
+  <button role="tab" data-page="declencheur" aria-selected="false">Déclencheur</button>
+  <button role="tab" data-page="prix" aria-selected="false">Prix</button>
+  <button role="tab" data-page="telemetrie" aria-selected="false">Télémétrie</button>
+  <button role="tab" data-page="plans" aria-selected="false">Plans</button>
+  <button role="tab" data-page="fabrication" aria-selected="false">Fabrication</button>
+</div>
+
+<section class="page wrap" id="page-scan">
+  <div class="barre">
+    <button class="btn principal" id="marche" disabled>Démarrer</button>
+    <input type="file" id="imageFichier" accept="image/png,image/jpeg" hidden>
+    <button class="btn" id="image" disabled>Analyser une image…</button>
+    <span id="etat" aria-live="polite">Chargement…</span>
+  </div>
+  <p class="sub" id="resume" style="margin:0 0 8px"></p>
+  <div id="journal" tabindex="0" role="log" aria-label="Journal des annonces"></div>
+</section>
+
+<section class="page wrap" id="page-voix" hidden>
+  <fieldset class="boite"><legend>Voix</legend>
+    <div class="ligne sans-valeur"><label for="voix">Voix</label><select id="voix" data-r="voix"></select></div>
+    <div class="ligne sans-valeur"><label for="effet">Effet</label>
+      <div class="barre" style="margin:0;flex-wrap:nowrap"><select id="effet" data-r="effet"></select><button class="btn" id="jarvis" style="white-space:nowrap">Préréglage style Jarvis</button></div></div>
+    <div class="ligne"><label for="vitesse">Vitesse</label><input type="range" id="vitesse" data-r="vitesse" min="50" max="200"><output for="vitesse" data-suffixe=" %"></output></div>
+    <div class="ligne"><label for="hauteur">Hauteur</label><input type="range" id="hauteur" data-r="hauteur" min="-50" max="50"><output for="hauteur" data-suffixe=" %"></output></div>
+    <div class="ligne"><label for="volume">Volume</label><input type="range" id="volume" data-r="volume" min="0" max="100"><output for="volume" data-suffixe=" %"></output></div>
+    <p class="sub" id="noteHauteur" style="margin:0" hidden>Cette voix ne permet pas de régler la hauteur.</p>
+    <div class="ligne sans-valeur"><label for="phrase">Phrase de test</label><input type="text" id="phrase" data-r="phrase_test"></div>
+    <div class="barre" style="margin:12px 0 4px"><button class="btn principal" id="ecouter">Écouter</button><button class="btn" id="stopVoix">Arrêter</button></div>
+    <label class="check"><input type="checkbox" data-r="muet"> Couper les annonces vocales</label>
+    <p class="sub" style="margin:10px 0 0">Les voix « en ligne » envoient le texte annoncé à un service Microsoft et demandent Internet. Les voix Windows restent sur ton PC.</p>
+  </fieldset>
+</section>
+
+<section class="page wrap" id="page-phrases" hidden>
+  <p class="sub" style="margin:0 0 12px">Choisis ce que la voix dit pour chaque annonce. Les mots entre accolades, comme <code>{minerai}</code>, sont remplacés par ce qui est lu : clique dessus pour les insérer. Laisse une phrase vide pour ne plus l'entendre. ▶ fait écouter un exemple, ↺ remet la phrase d'origine.</p>
+  <div id="listePhrases"><div class="empty">Chargement…</div></div>
+</section>
+
+<section class="page wrap" id="page-lecture" hidden>
+  <fieldset class="boite"><legend>Minerais et ferraille</legend>
+    <label class="check"><input type="checkbox" data-r="minerais"> Annoncer les minerais</label><br>
+    <label class="check"><input type="checkbox" data-r="ferraille"> Annoncer la ferraille (multiples de 2 000)</label>
+    <div class="ligne sans-valeur"><label for="mode">Type de minage</label><select id="mode" data-r="mode"><option value="vaisseau">Vaisseau de minage</option><option value="roc">ROC</option><option value="fps">À pied</option><option value="tous">Tous</option></select></div>
+  </fieldset>
+  <fieldset class="boite"><legend>Vaisseau ciblé (panneau du HUD)</legend>
+    <label class="check"><input type="checkbox" data-r="cible"> Annoncer la cible</label>
+    <div class="colonnes">
+      <label class="check"><input type="checkbox" data-r="champs.nom"> Nom ou modèle</label>
+      <label class="check"><input type="checkbox" data-r="champs.ir"> Signature infrarouge (IR)</label>
+      <label class="check"><input type="checkbox" data-r="champs.faction"> Faction</label>
+      <label class="check"><input type="checkbox" data-r="champs.em"> Signature électromagnétique (EM)</label>
+      <label class="check"><input type="checkbox" data-r="champs.distance"> Distance</label>
+      <label class="check"><input type="checkbox" data-r="champs.cs"> Section efficace (CS)</label>
+    </div>
+  </fieldset>
+  <fieldset class="boite"><legend>Autres vaisseaux à l'écran</legend>
+    <label class="check"><input type="checkbox" data-r="ecran_scan"> Annoncer l'élément choisi sur l'écran de scan du cockpit</label><br>
+    <label class="check"><input type="checkbox" data-r="contacts"> Annoncer les modèles lus ailleurs sur l'écran (expérimental)</label>
+    <div class="ligne sans-valeur"><label for="pseudo">Ton pseudo, pour ignorer ton propre vaisseau</label><input type="text" id="pseudo" data-r="pseudo" style="max-width:240px"></div>
+  </fieldset>
+</section>
+
+<section class="page wrap" id="page-declencheur" hidden>
+  <fieldset class="boite"><legend>Déclencheur</legend>
+    <div class="ligne sans-valeur"><span>Touche ou bouton</span><div class="barre" style="margin:0"><b id="nomDeclencheur"></b><button class="btn" id="detecter">Définir…</button></div></div>
+    <div class="ligne sans-valeur"><label for="repetition">Répéter une même annonce après (s)</label><input type="number" id="repetition" data-r="repetition_s" min="0" max="600"></div>
+    <div class="ligne sans-valeur"><label for="maxAnnonces">Annonces maximum à la fois</label><input type="number" id="maxAnnonces" data-r="max_annonces" min="1" max="10"></div>
+    <div class="ligne sans-valeur"><label for="echelle">Agrandissement de l'image lue</label><input type="number" id="echelle" data-r="echelle" min="1" max="3"></div>
+    <div class="ligne sans-valeur"><label for="intervalle">Intervalle de lecture continue (s)</label><input type="number" id="intervalle" data-r="intervalle_s" min="1" max="60"></div>
+    <label class="check"><input type="checkbox" data-r="continu"> Lecture continue, sans appuyer sur rien</label><br>
+    <label class="check"><input type="checkbox" data-r="jeu_seulement"> Seulement quand le jeu est la fenêtre active</label><br>
+    <label class="check"><input type="checkbox" data-r="debug"> Garder les captures dans le dossier debug</label>
+    <div class="ligne sans-valeur"><label for="titre">Titre de la fenêtre du jeu</label><input type="text" id="titre" data-r="titre_fenetre" style="max-width:240px"></div>
+  </fieldset>
+</section>
+
+<section class="page wrap" id="page-prix" hidden>
+  <fieldset class="boite"><legend>Overlay des prix en jeu</legend>
+    <div class="barre" style="margin:0 0 8px">
+      <button class="btn principal" id="overlayBascule">Ouvrir l'overlay</button>
+      <button class="btn" id="prixMaj">Mettre à jour les prix</button>
+      <span class="sub" id="prixEtat" aria-live="polite"></span>
+    </div>
+    <div class="avance" id="avancePrix" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Mise à jour des prix"><div class="piste"><i></i></div><span></span></div>
+    <p class="sub" style="margin:0 0 10px">L'overlay lit l'écran et affiche le prix des minerais scannés (signature de ping ou composition du rocher) et des objets dont le nom apparaît, par exemple au rayon tracteur. Fais-le glisser pour le déplacer. Prix communautaires d'UEX : ils peuvent avoir du retard sur le jeu.</p>
+    <label class="check"><input type="checkbox" data-r="overlay_verrou"> Verrouiller : les clics traversent l'overlay (il ne se déplace plus)</label><br>
+    <label class="check"><input type="checkbox" data-r="overlay_brut"> Prix du minerai brut</label><br>
+    <label class="check"><input type="checkbox" data-r="overlay_raffine"> Prix du minerai raffiné</label><br>
+    <label class="check"><input type="checkbox" data-r="overlay_objets"> Prix des objets</label><br>
+    <label class="check"><input type="checkbox" data-r="overlay_lieu"> Où vendre (meilleur terminal)</label>
+    <div class="ligne"><label for="ovVisibilite">Visibilité de l'overlay (transparence)</label><input type="range" id="ovVisibilite" data-r="overlay_visibilite" min="20" max="100"><output for="ovVisibilite" data-suffixe=" %"></output></div>
+    <div class="ligne"><label for="ovOpacite">Opacité du fond</label><input type="range" id="ovOpacite" data-r="overlay_opacite" min="0" max="100"><output for="ovOpacite" data-suffixe=" %"></output></div>
+    <div class="ligne"><label for="ovTaille">Taille du texte</label><input type="range" id="ovTaille" data-r="overlay_taille" min="10" max="32"><output for="ovTaille" data-suffixe=" px"></output></div>
+    <div class="ligne sans-valeur"><label for="ovLargeur">Largeur (px)</label><input type="number" id="ovLargeur" data-r="overlay_l" min="180" max="1600"></div>
+    <div class="ligne sans-valeur"><label for="ovHauteur">Hauteur (px)</label><input type="number" id="ovHauteur" data-r="overlay_h" min="80" max="1600"></div>
+  </fieldset>
+  <fieldset class="boite"><legend>Lecture</legend>
+    <div class="ligne sans-valeur"><label for="prixIntervalle">Lire l'écran toutes les (s)</label><input type="number" id="prixIntervalle" data-r="prix_intervalle_s" min="1" max="30"></div>
+    <div class="ligne sans-valeur"><label for="prixGarder">Garder un prix affiché (s)</label><input type="number" id="prixGarder" data-r="prix_garder_s" min="3" max="300"></div>
+    <div class="ligne sans-valeur"><label for="prixEchelle">Agrandissement de l'image lue</label><input type="number" id="prixEchelle" data-r="prix_echelle" min="1" max="3"></div>
+    <label class="check"><input type="checkbox" data-r="prix_captures"> Diagnostic : garder une capture et le texte lu toutes les 5 s (dossier debug des données)</label>
+    <p class="sub" style="margin:8px 0 0">La lecture ne tourne que si l'overlay est ouvert, et seulement quand le jeu est la fenêtre active si c'est coché dans Déclencheur. Un agrandissement de 2 lit mieux les petits textes mais demande plus au processeur.</p>
+  </fieldset>
+</section>
+
+<section class="page wrap" id="page-telemetrie" hidden>
+  <fieldset class="boite"><legend>Télémétrie du jeu</legend>
+    <p class="sub" style="margin:0 0 8px"><b id="telEtat" aria-live="polite">Chargement…</b></p>
+    <p class="sub" id="telCfg" style="margin:0 0 8px" hidden>Le jeu n'ouvre pas la télémétrie : ajoute la ligne <code>grpc.client.server.enabled = 1</code> dans <code>LIVE\user.cfg</code>, puis relance le jeu.</p>
+    <label class="check"><input type="checkbox" data-r="telemetrie"> Lire la télémétrie du jeu</label><br>
+    <label class="check"><input type="checkbox" data-r="telemetrie_annonces"> Annonces vocales : santé, oxygène, carburant bas, impacts, missiles, défauts majeurs, à terre</label>
+    <p class="sub" style="margin:10px 0 0">Flux officiel du jeu sur 127.0.0.1:2942, en lecture seule. Le format est extrait de StarCitizen.exe (fichier sur le disque), puis relu après chaque patch. Les boucliers n'ont pas de valeur dans ce flux : seulement le voyant.</p>
+  </fieldset>
+  <fieldset class="boite"><legend>Overlay de télémétrie en jeu</legend>
+    <div class="barre" style="margin:0 0 8px">
+      <button class="btn principal" id="telOverlayBascule">Ouvrir l'overlay</button>
+    </div>
+    <p class="sub" style="margin:0 0 10px">Fenêtre à part, au-dessus du jeu : jauges du personnage, vaisseau, carburant et voyants en défaut. Fais-la glisser pour la déplacer.</p>
+    <label class="check"><input type="checkbox" data-r="tel_overlay_verrou"> Verrouiller : les clics traversent l'overlay (il ne se déplace plus)</label><br>
+    <label class="check"><input type="checkbox" data-r="tel_overlay_perso"> Personnage (santé, O₂, faim, soif)</label><br>
+    <label class="check"><input type="checkbox" data-r="tel_overlay_vaisseau"> Vaisseau (vitesse, altitude, carburant, voyants)</label><br>
+    <label class="check"><input type="checkbox" data-r="tel_overlay_armes"> Armes et contre-mesures</label>
+    <label class="check"><input type="checkbox" data-r="tel_vaisseau_3d"> Vaisseau en 3D à la place de son image (exporté du jeu par StarBreaker, une fois par vaisseau)</label>
+    <div class="ligne sans-valeur"><label for="starbreaker">Chemin de starbreaker.exe (vide : dossier <code>outils</code> de l'app)</label><input type="text" id="starbreaker" data-r="starbreaker" placeholder="C:\…\starbreaker.exe"></div>
+    <p class="sub" style="margin:0 0 8px">StarBreaker est un outil communautaire (github.com/diogotr7/StarBreaker) qui lit <code>Data.p4k</code> sur ton disque. L'export prend 5 à 20 s par vaisseau, en tâche de fond et en priorité basse ; le modèle est gardé dans <code>dataaisseaux_3d</code>. En attendant, l'image reste affichée. <button class="btn" id="modelesReessayer" style="margin-left:6px">Réessayer les exports échoués</button></p>
+    <div class="ligne sans-valeur"><label>Mon personnage dans la carte « Corps »</label>
+      <div class="barre" style="margin:0;flex-wrap:nowrap">
+        <button class="btn" id="corpsChoisir" style="white-space:nowrap">Choisir une image ou un modèle 3D…</button>
+        <button class="btn" id="corpsRetirer" style="white-space:nowrap" hidden>Revenir au squelette</button>
+      </div>
+      <input type="file" id="corpsFichier" accept=".glb,.png,.jpg,.jpeg,.webp" hidden>
+    </div>
+    <p class="sub" style="margin:0 0 6px"><span id="corpsEtat">Squelette par défaut.</span> Une image (capture de ton perso, de préférence sur fond sombre) prend le rendu hologramme. Un modèle 3D <code>.glb</code> tourne sur lui-même en hologramme. Dans les deux cas, la couleur suit la santé. Pour le <code>.glb</code> : exporte ton perso avec StarFab, assemble-le dans Blender, puis Fichier › Exporter › glTF 2.0, format <code>.glb</code>, sans compression Draco.</p>
+    <div class="ligne"><label for="telVisibilite">Visibilité de l'overlay (transparence)</label><input type="range" id="telVisibilite" data-r="tel_overlay_visibilite" min="20" max="100"><output for="telVisibilite" data-suffixe=" %"></output></div>
+    <div class="ligne"><label for="telOpacite">Opacité du fond</label><input type="range" id="telOpacite" data-r="tel_overlay_opacite" min="0" max="100"><output for="telOpacite" data-suffixe=" %"></output></div>
+    <div class="ligne"><label for="telTaille">Taille du texte</label><input type="range" id="telTaille" data-r="tel_overlay_taille" min="10" max="32"><output for="telTaille" data-suffixe=" px"></output></div>
+    <div class="ligne sans-valeur"><label for="telLargeur">Largeur (px)</label><input type="number" id="telLargeur" data-r="tel_overlay_l" min="180" max="1600"></div>
+    <div class="ligne sans-valeur"><label for="telHauteur">Hauteur (px)</label><input type="number" id="telHauteur" data-r="tel_overlay_h" min="80" max="1600"></div>
+  </fieldset>
+  <fieldset class="boite"><legend>En direct</legend>
+    <div id="telDirect" class="sub" style="font-variant-numeric:tabular-nums;line-height:1.6">—</div>
+  </fieldset>
+</section>
+
+<section class="page wrap" id="page-fabrication" hidden>
+  <p class="sub" style="margin:0 0 12px">Coche les ressources que tu possèdes : l'onglet te dit ce que tu peux fabriquer. Coche aussi les objets que tu veux fabriquer pour obtenir ta liste de courses.</p>
+  <fieldset class="boite"><legend>Mes ressources</legend>
+    <div class="barre"><input type="search" id="fabRessQ" placeholder="Filtrer les ressources" aria-label="Filtrer les ressources" style="flex:1 1 220px"><button class="btn" id="fabRessVider">Tout décocher</button></div>
+    <div id="fabRess" class="ressources"><div class="empty">Chargement du catalogue…</div></div>
+  </fieldset>
+  <fieldset class="boite"><legend>Ce que je peux fabriquer</legend>
+    <div class="barre">
+      <input type="search" id="fabQ" placeholder="Chercher un objet" aria-label="Chercher un objet à fabriquer" style="flex:1 1 220px">
+      <select id="fabCat" aria-label="Catégorie" style="width:auto"></select>
+      <label class="check"><input type="checkbox" id="fabMesPlans" checked> Seulement mes plans obtenus</label>
+    </div>
+    <div id="fabPossible" class="resultats"></div>
+  </fieldset>
+  <fieldset class="boite"><legend>Objets à fabriquer et liste de courses</legend>
+    <div id="fabListe"></div>
+  </fieldset>
+</section>
+
+<section class="page wrap" id="page-plans" hidden>
+  <header>
+    <div><h2 style="font-size:22px;margin:0">Plans de fabrication</h2><div class="sub" id="source"></div><div class="sub" id="scmdbState"></div></div>
+    <div class="filters" style="margin:0">
+      <span class="sub" id="scan" aria-live="polite"></span>
+      <input type="file" id="scmdbFile" accept=".json,application/json" hidden>
+      <button class="btn" id="import">Importer SCMDB</button>
+      <button class="btn" id="refresh">Relire les journaux</button>
+      <button class="btn" id="update">Mettre à jour le catalogue</button>
+      <button class="btn" id="tradMarquer" title="Marque tes plans obtenus dans les missions du jeu (LIVE et PTU)">Marquer mes plans en jeu</button>
+      <button class="btn" id="tradMaj" title="Télécharge la dernière traduction FR, puis marque tes plans">Mettre à jour la traduction</button>
+    </div>
+  </header>
+<div class="avance" id="avanceCatalogue" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Mise à jour du catalogue"><div class="piste"><i></i></div><span></span></div>
+  <div class="avance" id="avanceTrad" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Mise à jour de la traduction"><div class="piste"><i></i></div><span></span></div>
+  <div class="sub" id="tradEtat" aria-live="polite" style="margin:4px 0 8px"></div>
+  <div class="stats" id="stats"></div>
+  <div id="notes"></div>
+  <nav role="tablist">
+    <button role="tab" data-tab="plans" aria-selected="true">Plans</button>
+    <button role="tab" data-tab="farm" aria-selected="false">Où farmer</button>
+    <button role="tab" data-tab="rep" aria-selected="false">Réputation</button>
+  </nav>
+  <main id="view"><div class="empty">Lecture de tes journaux de jeu… Le premier lancement peut prendre un moment.</div></main>
+</section>
+<script>
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl = u => /^https:\/\//.test(u || "") ? u : "";
+const fmt = n => Number(n).toLocaleString("fr-FR");
+const STEP = 150;
+
+let D = null, P = null;
+const ui = {tab:"plans", q:"", status:"missing", cat:"", sub:"", faction:"", sys:"", usable:false, known:true, limit:STEP, open:new Set(), farmUsable:true, farmFaction:"", farmSys:"", farmQ:""};
+
+function api(path, body){
+  return fetch(path, body === undefined ? undefined : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)}).then(r => r.json());
+}
+
+// --- Modele -----------------------------------------------------------------
+function trackOf(m){
+  if(!m.f || m.r == null) return null;
+  const ladder = D.catalog.factions[m.f];
+  if(ladder && ladder.some(s => s[0] === m.rn)) return m.f;
+  return ladder ? m.f + " (2e échelle)" : m.f;
+}
+function ladderOf(track){
+  if(track in LADDERS) return LADDERS[track];
+  return [];
+}
+let LADDERS = {}, BY_KEY = {};
+function prepare(){
+  LADDERS = {}; BY_KEY = {};
+  const seen = {};
+  for(const [name, ladder] of Object.entries(D.catalog.factions)){
+    seen[name] = new Map(ladder.filter(s => s[1] >= 0).map(s => [s[0], s[1]]));
+  }
+  for(const m of Object.values(D.catalog.missions)){
+    const t = trackOf(m);
+    if(!t) continue;
+    (seen[t] ||= new Map()).set(m.rn, m.r);
+    if(!seen[t].size) seen[t].set("Neutre", 0);
+  }
+  for(const [t, map] of Object.entries(seen)){
+    const rows = [...map].sort((a,b) => a[1]-b[1]);
+    if(!rows.length || rows[0][1] > 0) rows.unshift(["Départ", 0]);
+    LADDERS[t] = rows;
+  }
+  for(const b of D.catalog.blueprints) BY_KEY[b.k] = b;
+}
+const myRep = t => P.ranks[t] ?? 0;
+const reachable = m => { const t = trackOf(m); return !t || myRep(t) >= m.r; };
+function ownedHow(b){
+  const manual = P.manual[b.k];
+  if(manual === false) return null;
+  if(P.owned[b.k]) return {type:"log", ...P.owned[b.k]};
+  if(manual === true) return {type:"manual"};
+  if(b.d) return {type:"default"};
+  if(scmdbPlans().has(b.k)) return {type:"scmdb"};
+  return null;
+}
+// Ensembles recalcules seulement quand l'import change.
+let scmdbCache = {source:null, plans:new Set(), titles:new Set()};
+function scmdbSets(){
+  const source = P.scmdb?.imported_at || "";
+  if(scmdbCache.source !== source){
+    scmdbCache = {source, plans:new Set(P.scmdb?.blueprints), titles:new Set((P.scmdb?.missions||[]).map(t => t.toLowerCase()))};
+  }
+  return scmdbCache;
+}
+const scmdbPlans = () => scmdbSets().plans;
+const doneTag = m => scmdbSets().titles.has(m.t.toLowerCase()) ? ` <span class="tag ok" title="Une mission de ce nom est terminée dans ton suivi SCMDB. Le fichier ne précise ni la faction ni la région.">faite (SCMDB)</span>` : "";
+// Les variantes regionales d'une meme mission n'apparaissent qu'une fois.
+// Systeme d'une variante : celui du catalogue, sinon deduit du nom technique.
+const SYSTEMES = ["Stanton","Pyro","Nyx"];
+const sysOf = (id, m) => (m.s||[]).filter(Boolean).length ? m.s.filter(Boolean) : SYSTEMES.filter(s => id.toLowerCase().includes(s.toLowerCase()));
+const inSys = (m, sys) => !sys || (sys === "?" ? !m.s.length : m.s.includes(sys));
+const sysTags = ms => { const s = SYSTEMES.filter(x => ms.some(m => m.s.includes(x))); return s.map(x => `<span class="tag sys">${x}</span>`).join(" "); };
+function missionsOf(b){
+  const merged = new Map();
+  for(const [id, chance] of b.m){
+    const m = D.catalog.missions[id];
+    if(!m) continue;
+    const key = [m.t,m.f,m.r,m.i].join("|"), cur = merged.get(key);
+    if(cur){
+      cur.s = [...new Set([...cur.s, ...sysOf(id, m)])];
+      cur.chance = Math.max(cur.chance ?? 0, chance ?? 0);
+      cur.x = Math.max(cur.x, m.x);
+    } else merged.set(key, {id, chance, ...m, s:[...sysOf(id, m)]});
+  }
+  return [...merged.values()];
+}
+function easiest(b, sys){
+  const ms = missionsOf(b).filter(m => inSys(m, sys));
+  if(!ms.length) return null;
+  return ms.slice().sort((a,c) => (reachable(c)-reachable(a)) || ((a.r??-1)-(c.r??-1)))[0];
+}
+const label = b => D.names[b.k] || b.n;
+const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+
+// --- Rendu ------------------------------------------------------------------
+function renderHeader(){
+  const c = D.catalog, bps = c.blueprints || [];
+  const owned = bps.filter(ownedHow).length;
+  const missing = bps.filter(b => !ownedHow(b));
+  const known = missing.filter(b => missionsOf(b).length);
+  const usable = known.filter(b => missionsOf(b).some(reachable));
+  const pct = bps.length ? owned/bps.length*100 : 0;
+  $("#source").textContent = c.version ? `Catalogue ${c.version}, récupéré le ${c.fetched} (star-citizen.wiki)` : "Catalogue absent";
+  $("#scan").textContent = P.task.running ? P.task.text + "…" : `${P.logs} journaux lus, ${P.scanned_at}`;
+  $("#update").disabled = P.task.running;
+  renderTrad();
+  $("#stats").innerHTML = `
+    <div class="stat"><b>${fmt(owned)} / ${fmt(bps.length)}</b><span>plans obtenus</span><div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div></div>
+    <div class="stat"><b>${fmt(usable.length)}</b><span>à trouver, accessibles avec tes rangs</span></div>
+    <div class="stat"><b>${fmt(known.length-usable.length)}</b><span>à trouver, rang insuffisant</span></div>
+    <div class="stat"><b>${fmt(missing.length-known.length)}</b><span>sans mission connue</span></div>`;
+  const notes = [];
+  if(ui.restored != null) notes.push(ui.restored ? `Journaux relus : <b>${fmt(ui.restored)}</b> plan${ui.restored>1?"s":""} décoché${ui.restored>1?"s":""} ${ui.restored>1?"ont":"a"} été recoché${ui.restored>1?"s":""}.` : "Journaux relus : aucun plan à recocher.");
+  if(ui.importError) notes.push(esc(ui.importError));
+  if(ui.importSummary){
+    const s = ui.importSummary;
+    notes.push(`Import réussi : ${fmt(s.blueprints)} plans, dont <b>${fmt(s.new)}</b> que l'app ne connaissait pas encore, et ${fmt(s.missions)} noms de missions terminées.${s.unknown ? ` ${fmt(s.unknown)} plans absents du catalogue ont été ignorés : mets le catalogue à jour puis réimporte le fichier.` : ""}`);
+  }
+  if(P.scmdb){
+    const day = new Date(P.scmdb.exported_at || P.scmdb.imported_at).toLocaleDateString("fr-FR");
+    $("#scmdbState").innerHTML = `Suivi SCMDB du ${esc(day)} importé. <button class="link" data-clear-scmdb>Retirer l'import</button>`;
+  } else $("#scmdbState").textContent = "";
+  if(!P.live_dir_found) notes.push(P.desktop ? `Dossier du jeu introuvable. <button class="btn" data-pick>Choisir le dossier LIVE</button>` : `Dossier du jeu introuvable. Relance l'app avec <code>--dir "...\\StarCitizen\\LIVE"</code>.`);
+  if(P.task.error) notes.push(`La mise à jour du catalogue a échoué : ${esc(P.task.error)}`);
+  if(P.unmatched.length) notes.push(`Noms du journal non reconnus, à cocher à la main : ${P.unmatched.map(u => esc(u.name)).join(", ")}`);
+  if(!Object.keys(P.ranks).length) notes.push(`Le jeu n'écrit pas ta réputation dans ses journaux. Indique tes rangs dans l'onglet <b>Réputation</b> : en attendant, l'app compte le rang de départ partout.`);
+  $("#notes").innerHTML = notes.map(n => `<p class="note">${n}</p>`).join("");
+}
+function ownedBadge(how){
+  if(!how) return "";
+  if(how.type === "log"){
+    const day = new Date(how.at).toLocaleDateString("fr-FR");
+    return `<span class="tag ok">${how.approx ? "journal, à vérifier" : "journal"} · ${esc(day)}</span>`;
+  }
+  return `<span class="tag ok">${{manual:"coché à la main", default:"plan de départ", scmdb:"SCMDB"}[how.type]}</span>`;
+}
+function rankCell(m){
+  if(m.r == null) return `<span class="sub">aucun</span>`;
+  const ok = reachable(m);
+  return `<span class="${ok ? "ok" : "lock"}">${esc(m.rn)}</span> <span class="sub">(${fmt(m.r)})</span>`;
+}
+function missionTitle(m){
+  const fr = D.titles[m.id], url = safeUrl(m.u);
+  const main = esc(fr || m.t);
+  return (url ? `<a href="${esc(url)}" target="_blank" rel="noreferrer">${main}</a>` : main) + (fr ? `<span class="en">${esc(m.t)}</span>` : "");
+}
+const legalTag = m => m.i ? `<span class="tag lock">Illégale</span>` : `<span class="tag ok">Légale</span>`;
+function photoLink(b){
+  const name = label(b);
+  // Sans photo dans le catalogue, une recherche d'images reste possible.
+  const url = safeUrl(b.p) || "https://www.google.com/search?tbm=isch&q=" + encodeURIComponent("Star Citizen " + b.n);
+  const text = b.p ? "Photo" : "Chercher une photo";
+  return `<a class="btn photo" href="${esc(url)}" target="_blank" rel="noreferrer" aria-label="${text} : ${esc(name)}">${text}</a>`;
+}
+function missionTable(b){
+  const ms = missionsOf(b).sort((a,c) => (inSys(c, ui.sys)-inSys(a, ui.sys)) || (reachable(c)-reachable(a)) || ((a.r??-1)-(c.r??-1)) || a.t.localeCompare(c.t));
+  if(!ms.length) return `<div class="sub">Aucune mission publiée ne donne ce plan dans le catalogue. Il peut venir d'une autre source, ou d'une mission pas encore sortie.</div>`;
+  return `<table><thead><tr><th>Mission</th><th>Faction</th><th>Légalité</th><th>Rang requis</th><th class="n">Réput. gagnée</th><th>Système</th><th class="n">Chance</th></tr></thead><tbody>${
+    ms.map(m => `<tr${inSys(m, ui.sys) ? "" : ` class="hors"`}><td>${missionTitle(m)}${doneTag(m)}${m.p ? ` <span class="tag warn" title="Il faut d'abord terminer une autre mission">chaîne</span>` : ""}</td><td>${esc(m.f)}</td><td>${legalTag(m)}</td><td>${rankCell(m)}</td><td class="n">${m.x ? "+"+fmt(m.x) : "–"}</td><td>${esc(SYSTEMES.filter(s => m.s.includes(s)).join(", ")) || `<span class="sub">?</span>`}</td><td class="n">${m.chance != null && m.chance < 1 ? Math.round(m.chance*100)+" %" : "–"}</td></tr>`).join("")
+  }</tbody></table>`;
+}
+function planRow(b){
+  const how = ownedHow(b), best = easiest(b, ui.sys) || easiest(b), open = ui.open.has(b.k), lab = label(b);
+  const ms = missionsOf(b), dans = ms.filter(m => inSys(m, ui.sys)).length;
+  let meta = `<span class="sub">aucune mission connue</span>`;
+  if(best) meta = (best.r == null ? `<span class="ok">sans rang</span>` : `<span class="${reachable(best) ? "ok" : "lock"}">${esc(best.rn)}</span>`) + ` · ${esc(best.f)} · ${ui.sys ? `${dans}/${ms.length}` : ms.length} mission${ms.length>1?"s":""}<br>${sysTags(ms) || `<span class="sub">système inconnu</span>`}`;
+  return `<div class="row"><div class="head">
+    <input type="checkbox" data-own="${esc(b.k)}" ${how ? "checked" : ""} aria-label="Obtenu : ${esc(lab)}">
+    <button class="toggle" data-open="${esc(b.k)}" aria-expanded="${open}">
+      <span class="name">${esc(lab)}${lab !== b.n ? `<span class="en">${esc(b.n)}</span>` : ""}</span>
+      <span class="meta">${how ? ownedBadge(how) : meta}</span>
+    </button>${photoLink(b)}</div>${open ? `<div class="detail">${missionTable(b)}</div>` : ""}</div>`;
+}
+function plansFiltres(sys){
+  const q = norm(ui.q.trim());
+  return D.catalog.blueprints.filter(b => {
+    const how = ownedHow(b), ms = missionsOf(b).filter(m => inSys(m, sys));
+    if(sys && !ms.length) return false;
+    if(ui.status === "missing" && how) return false;
+    if(ui.status === "owned" && !how) return false;
+    if(ui.known && ui.status === "missing" && !ms.length) return false;
+    if(ui.faction && !ms.some(m => m.f === ui.faction)) return false;
+    if(ui.usable && !ms.some(reachable)) return false;
+    if(q && !norm(label(b)+" "+b.n).includes(q)) return false;
+    return true;
+  });
+}
+function plansList(){
+  const rows = plansFiltres(ui.sys);
+  // Nombre de plans par systeme, selon les autres filtres.
+  const sel = $("#sys");
+  if(sel) for(const o of sel.options) o.textContent = o.dataset.t + ` (${fmt((o.value === ui.sys ? rows : plansFiltres(o.value)).length)})`;
+  // Les compteurs suivent les autres filtres, pour voir ou il reste des plans.
+  const inCat = rows.filter(b => !ui.cat || b.g === ui.cat);
+  const shown = inCat.filter(b => !ui.sub || b.s === ui.sub).sort((a,c) => slotRank(a)-slotRank(c) || label(a).localeCompare(label(c),"fr"));
+  const count = (list, test) => list.filter(test).length;
+  const chip = (attr, value, text, n, on) => `<button class="cat" ${attr}="${esc(value)}" aria-pressed="${on}">${esc(text)}<small>${fmt(n)}</small></button>`;
+  const subs = (D.categories.find(c => c[0] === ui.cat) || [,[]])[1];
+  $("#cats").innerHTML = `<div class="cats">${chip("data-cat","","Tout",rows.length,!ui.cat)}${
+    D.categories.map(([g]) => chip("data-cat",g,g,count(rows,b => b.g === g),ui.cat === g)).join("")}</div>` +
+    (subs.length ? `<div class="cats sub">${chip("data-sub","","Toutes",inCat.length,!ui.sub)}${
+      subs.filter(s => count(inCat,b => b.s === s)).map(s => chip("data-sub",s,s,count(inCat,b => b.s === s),ui.sub === s)).join("")}</div>` : "");
+  let html = "", section = null;
+  for(const b of shown.slice(0,ui.limit)){
+    const title = ui.sub ? "" : ui.cat ? b.s : b.g;
+    if(title && title !== section){
+      const n = ui.cat ? count(shown,x => x.s === title) : count(shown,x => x.g === title);
+      html += `<h2 class="section">${esc(title)} <small>${fmt(n)}</small></h2>`;
+    }
+    section = title;
+    html += planRow(b);
+  }
+  $("#list").innerHTML = `<div class="count">${fmt(shown.length)} plan${shown.length>1?"s":""}</div>` +
+    (shown.length ? html : `<div class="empty">Aucun plan pour ces filtres.</div>`) +
+    (shown.length > ui.limit ? `<button class="btn more" data-more>Afficher ${Math.min(STEP, shown.length-ui.limit)} de plus</button>` : "");
+}
+function slotRank(b){
+  const i = D.categories.findIndex(c => c[0] === b.g);
+  return i*100 + D.categories[i][1].indexOf(b.s);
+}
+const sysSelect = (id, val) => `<select id="${id}" aria-label="Système stellaire">${[["","Tous les systèmes"], ...SYSTEMES.map(s => [s,s]), ["?","Système inconnu"]].map(([v,t]) => `<option value="${v}" data-t="${t}" ${val===v?"selected":""}>${t}</option>`).join("")}</select>`;
+const factionNames = () => [...new Set(Object.values(D.catalog.missions).map(m => m.f).filter(Boolean))].sort((a,b) => a.localeCompare(b,"fr"));
+function renderPlans(){
+  $("#view").innerHTML = `<div class="filters">
+    <input type="search" id="q" placeholder="Chercher un plan, en français ou en anglais" aria-label="Chercher un plan" value="${esc(ui.q)}">
+    <select id="status" aria-label="Statut">${[["missing","À trouver"],["owned","Obtenus"],["all","Tous"]].map(([v,t]) => `<option value="${v}" ${ui.status===v?"selected":""}>${t}</option>`).join("")}</select>
+    <select id="faction" aria-label="Faction"><option value="">Toutes les factions</option>${factionNames().map(f => `<option ${ui.faction===f?"selected":""}>${esc(f)}</option>`).join("")}</select>
+    ${sysSelect("sys", ui.sys)}
+    <label class="check"><input type="checkbox" id="usable" ${ui.usable?"checked":""}> Accessibles avec mes rangs</label>
+    <label class="check"><input type="checkbox" id="known" ${ui.known?"checked":""}> Mission connue seulement</label>
+  </div><div id="cats"></div><div id="list"></div>`;
+  plansList();
+}
+function renderFarm(){
+  const groups = new Map();
+  for(const b of D.catalog.blueprints){
+    if(ownedHow(b)) continue;
+    for(const m of missionsOf(b)){
+      const key = [m.t,m.f,m.r,m.i].join("|");
+      let g = groups.get(key);
+      if(!g){ g = {m, plans:new Set(), key}; groups.set(key,g); }
+      g.plans.add(b.k);
+    }
+  }
+  const q = norm(ui.farmQ.trim());
+  const rows = [...groups.values()].filter(g => (!ui.farmUsable || reachable(g.m)) && (!ui.farmFaction || g.m.f === ui.farmFaction) && inSys(g.m, ui.farmSys) && (!q || norm(g.m.t + " " + g.m.f).includes(q))).sort((a,b) => b.plans.size-a.plans.size || (a.m.r??-1)-(b.m.r??-1));
+  const list = rows.slice(0,ui.limit).map(g => {
+    const open = ui.open.has("m:"+g.key);
+    return `<div class="row"><div class="head"><button class="toggle" data-open="m:${esc(g.key)}" aria-expanded="${open}">
+      <span class="name">${esc(D.titles[g.m.id] || g.m.t)}<span class="en">${esc(g.m.f)}</span> ${sysTags([g.m])}</span>
+      <span class="meta"><b style="color:var(--text)">${g.plans.size}</b> plan${g.plans.size>1?"s":""} manquant${g.plans.size>1?"s":""}<br>${legalTag(g.m)} ${rankCell(g.m)}${g.m.x ? " · +"+fmt(g.m.x) : ""}${g.m.p ? ` <span class="tag warn">chaîne</span>` : ""}${doneTag(g.m)}</span>
+    </button></div>${open ? `<div class="detail"><div class="chips">${[...g.plans].map(k => `<span class="tag">${esc(label(BY_KEY[k]))}</span>`).join("")}</div>${safeUrl(g.m.u) ? `<p style="margin:8px 0 0"><a href="${esc(g.m.u)}" target="_blank" rel="noreferrer">Fiche de la mission</a></p>` : ""}</div>` : ""}</div>`;
+  }).join("");
+  const focus = document.activeElement?.id === "farmQ";
+  $("#view").innerHTML = `<div class="filters">
+    <input type="search" id="farmQ" placeholder="Chercher une mission" aria-label="Chercher une mission" value="${esc(ui.farmQ)}">
+    <select id="farmFaction" aria-label="Faction"><option value="">Toutes les factions</option>${factionNames().map(f => `<option ${ui.farmFaction===f?"selected":""}>${esc(f)}</option>`).join("")}</select>
+    ${sysSelect("farmSys", ui.farmSys)}
+    <label class="check"><input type="checkbox" id="farmUsable" ${ui.farmUsable?"checked":""}> Accessibles avec mes rangs</label>
+  </div>
+  <p class="sub" style="margin:0 0 10px">Missions classées selon le nombre de plans manquants qu'elles peuvent donner. Une mission ne donne pas tout son lot à chaque fois, et le tirage exact n'est pas documenté.</p>
+  ${list || `<div class="empty">Aucune mission pour ces filtres.</div>`}
+  ${rows.length > ui.limit ? `<button class="btn more" data-more>Afficher ${Math.min(STEP, rows.length-ui.limit)} de plus</button>` : ""}`;
+  if(focus){ const el = $("#farmQ"); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+}
+function renderRep(){
+  const stats = {};
+  for(const t of Object.keys(LADDERS)) stats[t] = {now:0, by:new Map(), all:0};
+  for(const b of D.catalog.blueprints){
+    if(ownedHow(b)) continue;
+    const best = {};
+    for(const m of missionsOf(b)){
+      const t = trackOf(m);
+      if(t && (best[t] == null || m.r < best[t])) best[t] = m.r;
+    }
+    for(const [t,r] of Object.entries(best)){
+      const s = stats[t]; s.all++;
+      if(myRep(t) >= r) s.now++;
+      else s.by.set(r, (s.by.get(r)||0)+1);
+    }
+  }
+  const tracks = Object.keys(LADDERS).filter(t => stats[t].all || P.ranks[t] != null).sort((a,b) => stats[b].all-stats[a].all);
+  $("#view").innerHTML = `<p class="sub" style="margin:0 0 10px">Choisis ton rang actuel pour chaque faction, comme indiqué dans ton mobiGlas. Le chiffre entre parenthèses est le seuil de réputation du rang.</p>
+  <div style="overflow-x:auto"><table><thead><tr><th>Faction</th><th>Mon rang</th><th class="n">Plans accessibles</th><th class="n">Bloqués</th><th>Prochain palier utile</th></tr></thead><tbody>${
+    tracks.map(t => {
+      const s = stats[t], ladder = ladderOf(t), mine = myRep(t);
+      const next = [...s.by.keys()].sort((a,b) => a-b)[0];
+      const nextName = next != null ? (ladder.find(r => r[1] === next)||[""])[0] : "";
+      return `<tr><td>${esc(t)}</td><td><select data-rank="${esc(t)}" aria-label="Rang chez ${esc(t)}">${ladder.map(([n,v]) => `<option value="${v}" ${v===mine?"selected":""}>${esc(n)} (${fmt(v)})</option>`).join("")}</select></td>
+      <td class="n ok">${s.now}</td><td class="n ${s.all-s.now ? "lock" : ""}">${s.all-s.now}</td>
+      <td>${next != null ? `${esc(nextName)} : <b>+${s.by.get(next)}</b> plan${s.by.get(next)>1?"s":""} <span class="sub">(encore ${fmt(next-mine)} de réputation)</span>` : `<span class="sub">rien de bloqué</span>`}</td></tr>`;
+    }).join("")
+  }</tbody></table></div>`;
+}
+function render(){
+  renderHeader();
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === ui.tab));
+  if(!D.catalog.blueprints){ $("#view").innerHTML = `<div class="empty">Téléchargement du catalogue en cours. Cela prend quelques minutes.</div>`; return; }
+  ({plans:renderPlans, farm:renderFarm, rep:renderRep})[ui.tab]();
+}
+function rerenderBody(){ if(ui.tab === "plans") plansList(); else render(); }
+
+// --- Evenements --------------------------------------------------------------
+document.addEventListener("click", async e => {
+  if(e.target.closest("[data-pick]")){
+    if(await window.pywebview.api.pick_game_folder()) await load();
+    return;
+  }
+  const tab = e.target.closest("[data-tab]");
+  if(tab){ ui.tab = tab.dataset.tab; ui.limit = STEP; render(); return; }
+  if(e.target.closest("[data-clear-scmdb]")){
+    P = await api("/api/clear-scmdb", {});
+    ui.importSummary = ui.importError = null;
+    render(); return;
+  }
+  const cat = e.target.closest("[data-cat]");
+  if(cat){ ui.cat = cat.dataset.cat; ui.sub = ""; ui.limit = STEP; plansList(); return; }
+  const sub = e.target.closest("[data-sub]");
+  if(sub){ ui.sub = sub.dataset.sub; ui.limit = STEP; plansList(); return; }
+  const more = e.target.closest("[data-more]");
+  if(more){ ui.limit += STEP; rerenderBody(); return; }
+  const open = e.target.closest("[data-open]");
+  if(open){
+    const k = open.dataset.open;
+    ui.open.has(k) ? ui.open.delete(k) : ui.open.add(k);
+    rerenderBody(); return;
+  }
+});
+document.addEventListener("change", async e => {
+  const t = e.target;
+  if(t.dataset.own){
+    const b = BY_KEY[t.dataset.own];
+    // On n'enregistre que l'ecart avec ce que disent le journal et le catalogue.
+    const natural = !!(P.owned[b.k] || b.d || scmdbPlans().has(b.k));
+    P = await api("/api/manual", {key:b.k, value: t.checked === natural ? null : t.checked});
+    renderHeader(); rerenderBody(); return;
+  }
+  if(t.dataset.rank){
+    P = await api("/api/rank", {faction:t.dataset.rank, value:Number(t.value)});
+    render(); return;
+  }
+  const keys = {status:"status", faction:"faction", sys:"sys", farmFaction:"farmFaction", farmSys:"farmSys"};
+  if(keys[t.id]){ ui[keys[t.id]] = t.value; ui.limit = STEP; rerenderBody(); return; }
+  if(t.id === "usable" || t.id === "known" || t.id === "farmUsable"){ ui[t.id] = t.checked; ui.limit = STEP; rerenderBody(); }
+});
+document.addEventListener("input", e => {
+  if(e.target.id === "q"){ ui.q = e.target.value; ui.limit = STEP; plansList(); }
+  if(e.target.id === "farmQ"){ ui.farmQ = e.target.value; ui.limit = STEP; renderFarm(); }
+});
+$("#import").addEventListener("click", () => $("#scmdbFile").click());
+$("#scmdbFile").addEventListener("change", async e => {
+  const file = e.target.files[0];
+  e.target.value = "";  // Permet de reprendre le meme fichier apres un nouvel export.
+  if(!file) return;
+  ui.importSummary = ui.importError = null;
+  try {
+    const answer = await fetch("/api/import-scmdb", {method:"POST", headers:{"Content-Type":"application/json"}, body: await file.text()}).then(r => r.json());
+    if(answer.error) ui.importError = `Import impossible : ${answer.error}`;
+    else { ui.importSummary = answer.summary; P = answer.progress; }
+  } catch {
+    ui.importError = "Import impossible : le fichier n'a pas pu être lu.";
+  }
+  render();
+});
+$("#refresh").addEventListener("click", async () => {
+  const answer = await api("/api/reread", {});
+  P = answer.progress;
+  ui.restored = answer.restored;
+  render();
+});
+$("#update").addEventListener("click", async () => { P = await api("/api/update-catalog", {}); renderHeader(); });
+
+// --- Traduction FR du jeu ----------------------------------------------------
+// Les reponses des autres actions n'ont pas l'etat de la traduction : on garde le dernier.
+function renderTrad(){
+  if(P && P.trad) ui.trad = P.trad;
+  const t = ui.trad;
+  if(!t) return;
+  $("#tradMaj").disabled = $("#tradMarquer").disabled = t.en_cours;
+  const parts = [];
+  if(t.en_cours) parts.push(esc(t.texte) + "…");
+  else if(t.erreur) parts.push(`Traduction : échec, ${esc(t.erreur)}`);
+  else if(t.texte) parts.push(esc(t.texte));
+  if(t.fait) parts.push(esc(t.fait));
+  if(!t.bases.LIVE && !t.bases.PTU) parts.push("Aucune traduction de base : clique sur « Mettre à jour la traduction ».");
+  else parts.push("Base : " + Object.entries(t.dates).map(([c, d]) => `${c} du ${esc(d)}`).join(", "));
+  $("#tradEtat").innerHTML = "Traduction du jeu · " + parts.join(" · ");
+}
+async function tradAction(chemin){
+  const r = await api(chemin, {}).catch(() => null);
+  if(r && !r.error){ P = r; renderHeader(); }
+  // Le travail continue en arriere-plan : on suit son etat jusqu'a la fin.
+  const suivi = setInterval(async () => {
+    const t = await api("/api/trad/etat").catch(() => null);
+    if(!t) return;
+    ui.trad = t; renderTrad();
+    if(!t.en_cours) clearInterval(suivi);
+  }, 1500);
+}
+$("#tradMaj").addEventListener("click", () => tradAction("/api/trad/maj"));
+$("#tradMarquer").addEventListener("click", () => tradAction("/api/trad/marquer"));
+
+async function load(){
+  // Une connexion coupee ne doit pas laisser la fenetre vide.
+  for(let attempt = 1; ; attempt++){
+    try {
+      const data = await api("/api/data");
+      D = data; P = data.progress;
+      break;
+    } catch {
+      if(!D) $("#view").innerHTML = `<div class="empty">Chargement des données… (essai ${attempt})</div>`;
+      await new Promise(r => setTimeout(r, Math.min(attempt, 5)*500));
+    }
+  }
+  if(D.catalog.blueprints) prepare();
+  render();
+}
+// Rafraichit pendant que tu joues, sans toucher aux filtres ni au champ de recherche.
+let wasRunning = false;
+setInterval(async () => {
+  if(!P) return;
+  const before = JSON.stringify([Object.keys(P.owned), P.unmatched, P.task]);
+  const next = await api("/api/progress").catch(() => null);
+  if(!next) return;
+  P = next;
+  if(wasRunning && !P.task.running){ wasRunning = false; return load(); }
+  wasRunning = P.task.running;
+  renderHeader();
+  if(before !== JSON.stringify([Object.keys(P.owned), P.unmatched, P.task]) && D.catalog.blueprints && ui.tab !== "rep") rerenderBody();
+}, 20000);
+
+// --- Fabrication ------------------------------------------------------------
+const Fab = {q:"", ressQ:"", cat:"", mesPlans:true, limite:60};
+const nomRess = n => D.resources_fr?.[n] || n;
+const ressourcesOk = () => new Set(P.fabrication?.ressources || []);
+const objetsChoisis = () => new Set(P.fabrication?.objets || []);
+const avecRecette = () => D.catalog.blueprints.filter(b => b.i?.length);
+function quantite(q, unite){
+  return unite === "scu" ? `${Number(q).toLocaleString("fr-FR", {maximumFractionDigits:3})} SCU` : `×${fmt(q)}`;
+}
+function duree(s){
+  if(!s) return "";
+  const m = Math.floor(s/60), r = s % 60;
+  return m ? `${m} min${r ? " " + r + " s" : ""}` : `${r} s`;
+}
+function puceIngredient(i, possede){
+  const [nom, q, u] = i, a = possede.has(nom);
+  return `<label class="ingr ${a ? "a" : "manque"}"><input type="checkbox" data-ress="${esc(nom)}" ${a ? "checked" : ""}>${esc(nomRess(nom))} ${esc(quantite(q, u))}</label>`;
+}
+function ligneObjet(b, possede, choisis){
+  const how = ownedHow(b);
+  return `<div class="row fab"><div class="head">
+    <input type="checkbox" data-fab="${esc(b.k)}" ${choisis.has(b.k) ? "checked" : ""} aria-label="À fabriquer : ${esc(label(b))}">
+    <span class="toggle" style="cursor:default"><span class="name">${esc(label(b))}${label(b) !== b.n ? `<span class="en">${esc(b.n)}</span>` : ""}</span>
+    <span class="meta">${how ? `<span class="tag ok">plan obtenu</span>` : `<span class="tag lock">plan manquant</span>`}${b.ct ? ` · ${esc(duree(b.ct))}` : ""}<br>${esc(b.g)}${b.s ? " · " + esc(b.s) : ""}</span></span>
+    <div class="recette">${b.i.map(i => puceIngredient(i, possede)).join("")}</div></div></div>`;
+}
+function renderFabRess(){
+  const possede = ressourcesOk(), compte = {}, unite = {};
+  for(const b of avecRecette()) for(const [n,, u] of b.i){ compte[n] = (compte[n] || 0) + 1; unite[n] = u; }
+  const q = norm(Fab.ressQ.trim());
+  const noms = Object.keys(compte).filter(n => !q || norm(n + " " + nomRess(n)).includes(q)).sort((a,b) => nomRess(a).localeCompare(nomRess(b), "fr"));
+  const groupe = (titre, liste) => liste.length ? `<h3>${esc(titre)}</h3>` + liste.map(n => `<label class="check"><input type="checkbox" data-ress="${esc(n)}" ${possede.has(n) ? "checked" : ""}> ${esc(nomRess(n))}<small>${fmt(compte[n])} recette${compte[n] > 1 ? "s" : ""}</small></label>`).join("") : "";
+  $("#fabRess").innerHTML = (groupe("Minerais raffinés (SCU)", noms.filter(n => unite[n] === "scu")) + groupe("Gemmes et objets (unités)", noms.filter(n => unite[n] !== "scu"))) || `<div class="empty">Aucune ressource pour ce filtre.</div>`;
+}
+function renderFabPossible(){
+  const possede = ressourcesOk(), choisis = objetsChoisis(), q = norm(Fab.q.trim());
+  const candidats = avecRecette().filter(b => (!Fab.mesPlans || ownedHow(b)) && (!Fab.cat || b.g === Fab.cat) && (!q || norm(label(b) + " " + b.n).includes(q)));
+  const manque = b => b.i.filter(i => !possede.has(i[0])).length;
+  const tri = (a, b) => slotRank(a) - slotRank(b) || label(a).localeCompare(label(b), "fr");
+  const complets = candidats.filter(b => manque(b) === 0).sort(tri);
+  const presque = candidats.filter(b => manque(b) === 1).sort(tri);
+  const bloc = (titre, aide, liste) => `<h3>${titre} <small>${fmt(liste.length)} objet${liste.length > 1 ? "s" : ""}${aide}</small></h3>` +
+    (liste.length ? liste.slice(0, Fab.limite).map(b => ligneObjet(b, possede, choisis)).join("") : `<div class="sub" style="margin-bottom:8px">Aucun.</div>`);
+  // Une recherche montre aussi les objets loin d'etre faisables, pour les ajouter a la liste.
+  const autres = q ? candidats.filter(b => manque(b) > 1).sort(tri) : [];
+  const plus = complets.length > Fab.limite || presque.length > Fab.limite || autres.length > Fab.limite;
+  $("#fabPossible").innerHTML = !possede.size && !q
+    ? `<div class="empty">Coche au moins une ressource dans « Mes ressources », ou cherche un objet.</div>`
+    : bloc("Toutes les ressources", "", complets) + bloc("Il manque une seule ressource", ", en rouge", presque) +
+      (q ? bloc("Autres objets trouvés", ", il manque plusieurs ressources", autres) : "") +
+      (plus ? `<button class="btn more" data-fab-plus>Afficher ${STEP} de plus</button>` : "") +
+      `<p class="sub" style="margin:10px 0 0">Les quantités ne sont pas comparées : une ressource cochée compte comme disponible.${Fab.mesPlans ? "" : " Pour fabriquer, il te faut aussi le plan."}</p>`;
+}
+function renderFabListe(){
+  const possede = ressourcesOk(), choisis = [...objetsChoisis()].map(k => BY_KEY[k]).filter(Boolean);
+  if(!choisis.length){ $("#fabListe").innerHTML = `<div class="sub">Coche la case d'un objet ci-dessus pour l'ajouter. Pour un plan que tu n'as pas encore, décoche « Seulement mes plans obtenus » et cherche-le.</div>`; return; }
+  const total = new Map();
+  for(const b of choisis) for(const [n, q, u] of b.i){
+    const t = total.get(n) || {q:0, u}; t.q += q; total.set(n, t);
+  }
+  const lignes = [...total].sort((a,b) => nomRess(a[0]).localeCompare(nomRess(b[0]), "fr"));
+  const reste = lignes.filter(([n]) => !possede.has(n)).length;
+  $("#fabListe").innerHTML = choisis.sort((a,b) => label(a).localeCompare(label(b), "fr")).map(b => ligneObjet(b, possede, objetsChoisis())).join("") +
+    `<h3 style="font:700 15px Georgia,serif;margin:16px 0 6px">Liste de courses <small class="sub">${reste ? `${reste} ressource${reste > 1 ? "s" : ""} à trouver` : "tout est coché"}</small></h3>
+    <div style="overflow-x:auto"><table class="courses"><thead><tr><th></th><th>Ressource</th><th class="n">Quantité totale</th></tr></thead><tbody>${
+      lignes.map(([n, t]) => `<tr><td><input type="checkbox" data-ress="${esc(n)}" ${possede.has(n) ? "checked" : ""} aria-label="J'ai : ${esc(nomRess(n))}"></td><td class="${possede.has(n) ? "ok" : "lock"}">${esc(nomRess(n))}</td><td class="n">${esc(quantite(Math.round(t.q * 1000) / 1000, t.u))}</td></tr>`).join("")
+    }</tbody></table></div>
+    <div class="barre" style="margin-top:10px"><button class="btn" id="fabViderListe">Vider la liste</button></div>`;
+}
+function renderFab(){
+  if(!D?.catalog?.blueprints){ $("#fabRess").innerHTML = `<div class="empty">Téléchargement du catalogue en cours. Cela prend quelques minutes.</div>`; return; }
+  if(!avecRecette().length){ $("#fabRess").innerHTML = `<div class="empty">Ce catalogue n'a pas encore les recettes : clique sur « Mettre à jour le catalogue » dans l'onglet Plans.</div>`; return; }
+  const cats = [...new Set(avecRecette().map(b => b.g))].sort((a,b) => D.categories.findIndex(c => c[0] === a) - D.categories.findIndex(c => c[0] === b));
+  $("#fabCat").innerHTML = `<option value="">Toutes les catégories</option>` + cats.map(c => `<option ${Fab.cat === c ? "selected" : ""}>${esc(c)}</option>`).join("");
+  renderFabRess(); renderFabPossible(); renderFabListe();
+}
+async function majFabrication(liste, cles, valeur){
+  const reponse = await api("/api/fabrication", {liste, cles, valeur});
+  if(!reponse.error){ P = reponse; renderFab(); }
+}
+$("#page-fabrication").addEventListener("change", e => {
+  const t = e.target;
+  if(t.dataset.ress) return majFabrication("ressources", [t.dataset.ress], t.checked);
+  if(t.dataset.fab) return majFabrication("objets", [t.dataset.fab], t.checked);
+  if(t.id === "fabCat"){ Fab.cat = t.value; Fab.limite = 60; renderFabPossible(); }
+  if(t.id === "fabMesPlans"){ Fab.mesPlans = t.checked; Fab.limite = 60; renderFabPossible(); }
+});
+$("#page-fabrication").addEventListener("input", e => {
+  if(e.target.id === "fabQ"){ Fab.q = e.target.value; Fab.limite = 60; renderFabPossible(); }
+  if(e.target.id === "fabRessQ"){ Fab.ressQ = e.target.value; renderFabRess(); }
+});
+$("#page-fabrication").addEventListener("click", e => {
+  if(e.target.closest("[data-fab-plus]")){ Fab.limite += STEP; renderFabPossible(); }
+  if(e.target.id === "fabRessVider") majFabrication("ressources", [...ressourcesOk()], false);
+  if(e.target.id === "fabViderListe") majFabrication("objets", [...objetsChoisis()], false);
+});
+
+// --- Partie Scan ------------------------------------------------------------
+const Scan = {voix:[], numero:-1, plansCharges:false, saisie:null};
+const Phrases = {liste:[]};
+const lireChamp = (r, cle) => cle.startsWith("champs.") ? r.champs[cle.slice(7)]
+  : cle.startsWith("phrases.") ? (r.phrases[cle.slice(8)] ?? (Phrases.liste.find(p => p.cle === cle.slice(8)) || {}).defaut ?? "")
+  : r[cle];
+function afficherSortie(el){
+  const sortie = document.querySelector(`output[for="${el.id}"]`);
+  if(sortie) sortie.textContent = el.value + (sortie.dataset.suffixe || "");
+}
+function majHauteur(r){
+  const v = Scan.voix.find(x => x.id === r.voix), permise = !v || v.hauteur;
+  $("#hauteur").disabled = !permise;
+  $("#noteHauteur").hidden = permise;
+}
+function appliquerEtat(e){
+  const r = e.reglages;
+  document.querySelectorAll("[data-r]").forEach(el => {
+    if(el === Scan.saisie) return;
+    const valeur = lireChamp(r, el.dataset.r);
+    if(el.type === "checkbox") el.checked = !!valeur;
+    else if(String(el.value) !== String(valeur)) el.value = valeur;
+    afficherSortie(el);
+  });
+  majHauteur(r);
+  document.querySelectorAll(".phrase").forEach(ligne => {
+    const cle = ligne.dataset.cle;
+    ligne.classList.toggle("modifiee", cle in r.phrases);
+    ligne.classList.toggle("coupee", r.phrases[cle] === "");
+    ligne.querySelector("[data-reset]").disabled = !(cle in r.phrases);
+  });
+  $("#marche").disabled = $("#image").disabled = !e.pret;
+  $("#marche").textContent = e.actif ? "Arrêter" : "Démarrer";
+  $("#etat").textContent = !e.pret ? "Chargement…" : e.actif ? "En surveillance" : "Arrêté";
+  $("#nomDeclencheur").textContent = e.detection ? "Appuie maintenant… (10 s)" : r.declencheur.nom;
+  $("#detecter").disabled = e.detection;
+  $("#resume").textContent = `Déclencheur : ${r.declencheur.nom}. Lance un ping ou cible un vaisseau dans le jeu.`;
+  if(e.numero !== Scan.numero){
+    Scan.numero = e.numero;
+    const j = $("#journal");
+    j.textContent = e.journal.join("\n");
+    j.scrollTop = j.scrollHeight;
+  }
+}
+async function poste(chemin, corps = {}){
+  const e = await api(chemin, corps);
+  if(e.error) Scan.erreur = e.error; else appliquerEtat(e);
+  return e;
+}
+async function chargerVoix(){
+  const d = await api("/api/scan/voix");
+  if(!d.voix.length) return false;
+  Scan.voix = d.voix;
+  const groupes = [["Femmes, en ligne", v => v.genre === "femme"], ["Hommes, en ligne", v => v.genre === "homme"], ["Windows, sur ce PC", v => v.groupe === "Windows"]];
+  $("#voix").innerHTML = groupes.map(([titre, test]) => `<optgroup label="${esc(titre)}">${d.voix.filter(test).map(v => `<option value="${esc(v.id)}">${esc(v.nom)} (${esc(v.langue)})</option>`).join("")}</optgroup>`).join("");
+  $("#effet").innerHTML = Object.entries(d.effets).map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join("");
+  return true;
+}
+async function chargerPhrases(){
+  const d = await api("/api/scan/phrases");
+  Phrases.liste = d.phrases;
+  const groupes = [...new Set(d.phrases.map(p => p.groupe))];
+  $("#listePhrases").innerHTML = groupes.map(g => `<fieldset class="boite"><legend>${esc(g)}</legend>${
+    d.phrases.filter(p => p.groupe === g).map(p => `<div class="phrase" data-cle="${esc(p.cle)}">
+      <label for="ph-${esc(p.cle)}">${esc(p.libelle)}</label>
+      <input type="text" id="ph-${esc(p.cle)}" data-r="phrases.${esc(p.cle)}" maxlength="300" placeholder="(coupée)">
+      <div class="actions"><button class="btn" data-tester title="Écouter un exemple" aria-label="Écouter ${esc(p.libelle)}">▶</button><button class="btn" data-reset title="Phrase d'origine : ${esc(p.defaut)}" aria-label="Rétablir ${esc(p.libelle)}">↺</button></div>
+      ${Object.keys(p.variables).length ? `<div class="vars">${Object.entries(p.variables).map(([v, t]) => `<code data-var="${esc(v)}" title="Insérer">{${esc(v)}}</code> ${esc(t)}`).join(" · ")}</div>` : ""}
+    </div>`).join("")}</fieldset>`).join("");
+  appliquerEtat(await api("/api/scan/etat"));
+}
+$("#listePhrases").addEventListener("click", e => {
+  const ligne = e.target.closest(".phrase");
+  if(!ligne) return;
+  const cle = ligne.dataset.cle, champ = ligne.querySelector("input");
+  if(e.target.closest("[data-tester]")) poste("/api/scan/phrase-test", {cle, texte: champ.value});
+  else if(e.target.closest("[data-reset]")) poste("/api/scan/reglage", {cle: "phrases." + cle, valeur: null});
+  else if(e.target.dataset.var){
+    const debut = champ.selectionStart ?? champ.value.length, fin = champ.selectionEnd ?? debut, ajout = `{${e.target.dataset.var}}`;
+    champ.value = champ.value.slice(0, debut) + ajout + champ.value.slice(fin);
+    champ.focus();
+    champ.setSelectionRange(debut + ajout.length, debut + ajout.length);
+    champ.dispatchEvent(new Event("change", {bubbles:true}));
+  }
+});
+function montrerPage(nom){
+  document.querySelectorAll(".onglets button").forEach(b => b.setAttribute("aria-selected", b.dataset.page === nom));
+  document.querySelectorAll(".page").forEach(p => p.hidden = p.id !== "page-" + nom);
+  if((nom === "plans" || nom === "fabrication") && !Scan.plansCharges){ Scan.plansCharges = true; Scan.chargement = load(); }
+  if(nom === "fabrication") Scan.chargement.then(renderFab);
+}
+document.querySelector(".onglets").addEventListener("click", e => {
+  const b = e.target.closest("[data-page]");
+  if(b) montrerPage(b.dataset.page);
+});
+for(const page of ["voix","phrases","lecture","declencheur","prix","telemetrie"]){
+  const zone = $("#page-" + page);
+  zone.addEventListener("focusin", e => { if(e.target.matches("input[type=text],input[type=number]")) Scan.saisie = e.target; });
+  zone.addEventListener("focusout", e => { if(Scan.saisie === e.target) Scan.saisie = null; });
+  zone.addEventListener("input", e => { if(e.target.type === "range") afficherSortie(e.target); });
+  zone.addEventListener("change", e => {
+    const el = e.target;
+    if(!el.dataset.r) return;
+    poste("/api/scan/reglage", {cle:el.dataset.r, valeur: el.type === "checkbox" ? el.checked : el.value});
+  });
+}
+$("#marche").addEventListener("click", () => poste("/api/scan/basculer"));
+$("#ecouter").addEventListener("click", () => poste("/api/scan/ecouter"));
+$("#stopVoix").addEventListener("click", () => poste("/api/scan/stop-voix"));
+$("#jarvis").addEventListener("click", () => poste("/api/scan/jarvis"));
+$("#detecter").addEventListener("click", () => poste("/api/scan/detecter"));
+$("#image").addEventListener("click", () => $("#imageFichier").click());
+$("#imageFichier").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if(!f) return;
+  await fetch("/api/scan/image", {method:"POST", headers:{"Content-Type": f.type || "image/png", "X-Nom-Fichier": encodeURIComponent(f.name)}, body:f}).catch(() => null);
+  appliquerEtat(await api("/api/scan/etat"));
+});
+async function suivre(){
+  try {
+    const e = await api("/api/scan/etat");
+    if(e.pret && !Scan.voix.length) await chargerVoix();
+    if(!Phrases.liste.length) await chargerPhrases();
+    appliquerEtat(e);
+  } catch {}
+}
+setInterval(suivre, 1000);
+suivre();
+
+// --- Overlay des prix -------------------------------------------------------
+const Prix = {ouvert:false};
+function ageUex(t){
+  if(!t) return "jamais";
+  const m = Math.round((Date.now() / 1000 - t) / 60);
+  return m < 60 ? `il y a ${m} min` : `il y a ${Math.round(m / 60)} h`;
+}
+function appliquerPrix(e){
+  if(!e || !e.reglages) return;
+  Prix.ouvert = e.reglages.overlay;
+  $("#overlayBascule").textContent = Prix.ouvert ? "Fermer l'overlay" : "Ouvrir l'overlay";
+  const p = e.prix;
+  $("#prixEtat").textContent = p.en_cours ? "Mise à jour des prix…" : p.erreur ? p.erreur
+    : `Prix UEX ${ageUex(p.date)} : ${fmt(p.minerais)} minerais, ${fmt(p.objets)} objets.` + (e.fenetre ? "" : " Sans la fenêtre de l'app, l'overlay s'ouvre dans le navigateur.");
+}
+async function suivrePrix(){
+  if($("#page-prix").hidden) return;
+  try { appliquerPrix(await api("/api/prix/etat")); } catch {}
+}
+$("#overlayBascule").addEventListener("click", async () => {
+  const e = await api("/api/prix/overlay", {ouvert: !Prix.ouvert});
+  appliquerPrix(e);
+  if(e.reglages && e.reglages.overlay && !e.fenetre) window.open("/overlay", "overlayPrix", "width=380,height=320");
+});
+$("#prixMaj").addEventListener("click", async () => appliquerPrix(await api("/api/prix/maj", {})));
+setInterval(suivrePrix, 1500);
+
+// --- Telemetrie du jeu ------------------------------------------------------
+const nb = (v, d = 0, u = "") => v == null ? "—" : Number(v).toLocaleString("fr-FR", {maximumFractionDigits:d, minimumFractionDigits:d}) + u;
+const ouiNon = v => v == null ? "—" : v ? "oui" : "non";
+function lignesTelemetrie(t){
+  const l = [], p = t.perso, v = t.vaisseau;
+  if(p){
+    l.push(`<b>Personnage</b> — santé ${nb(p.sante, 0, " %")} · O₂ ${nb(p.oxygene, 0, " %")} · faim ${nb(p.faim, 0, " %")} · soif ${nb(p.soif, 0, " %")} · ${nb(p.temperature, 1, " °C")} · pouls ${nb(p.pouls)} bpm`);
+    l.push(`${esc(p.deplacement || "—")}${p.role && p.role !== "unspecified" ? " · " + esc(p.role) : ""} · gravité ${nb(p.gravite, 2, " g")} · ext. ${nb(p.exterieur, 1, " °C")} · air respirable ${ouiNon(p.respirable)} · ${nb(p.uec)} aUEC`);
+  }
+  if(v){
+    const alertes = Object.entries(v.voyants || {}).filter(([, s]) => s && !["nominal","off"].includes(s)).map(([k, s]) => `${k.toUpperCase()} ${s}`);
+    const cm = Object.entries(v.contre_mesures || {}).map(([k, n]) => `${k} ${n}`).join(", ");
+    l.push(`<b>${esc(v.nom.replaceAll("_", " "))}</b> — ${nb(v.vitesse, 0, " m/s")} · alt. ${nb(v.altitude, 0, " m")} · radar ${nb(v.radar, 0, " m")} · cap ${nb(v.cap, 0, "°")} · ${nb(v.g, 1, " G")}`);
+    l.push(`H₂ ${nb(v.hydrogene, 0, " %")} · quantum ${nb(v.quantum, 0, " %")} · boost ${nb(v.boost, 0, " %")} · moteurs ${ouiNon(v.moteurs)} · posé ${ouiNon(v.pose)} · train ${esc(v.train || "—")}`);
+    l.push(`Armes ${v.armes_pretes}/${v.armes} prêtes${cm ? " · contre-mesures " + esc(cm) : ""} · voyants : ${alertes.length ? esc(alertes.join(", ")) : "nominal"}`);
+  }
+  return l.join("<br>") || "Aucune donnée pour l'instant.";
+}
+async function suivreTelemetrie(){
+  if($("#page-telemetrie").hidden) return;
+  let t;
+  try { t = await api("/api/telemetrie/etat"); } catch { return; }
+  $("#telEtat").textContent = !t.disponible ? "Indisponible : installe grpcio et protobuf."
+    : t.connecte ? `Connectée au jeu — ${nb(t.debit, 0)} messages/s` : `Télémétrie : ${t.message}`;
+  $("#telCfg").hidden = t.connecte || t.cfg !== false;
+  $("#telDirect").innerHTML = t.connecte ? lignesTelemetrie(t) : "—";
+  appliquerTelOverlay(t);
+}
+function appliquerTelOverlay(t){
+  if(!t || !t.reglages) return;
+  Scan.telOuvert = t.reglages.tel_overlay;
+  $("#telOverlayBascule").textContent = Scan.telOuvert ? "Fermer l'overlay" : "Ouvrir l'overlay";
+  if("corps" in t) appliquerCorpsUi(t.corps);
+}
+function appliquerCorpsUi(c){
+  $("#corpsEtat").textContent = !c ? "Squelette par défaut." : c.type === "modele" ? "Modèle 3D personnalisé." : "Image personnalisée.";
+  $("#corpsRetirer").hidden = !c;
+}
+$("#modelesReessayer").addEventListener("click", () => api("/api/telemetrie/modeles/reessayer", {}));
+$("#corpsChoisir").addEventListener("click", () => $("#corpsFichier").click());
+$("#corpsFichier").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if(!f) return;
+  $("#corpsEtat").textContent = "Envoi…";
+  const type = /\.glb$/i.test(f.name) ? "model/gltf-binary" : (f.type.startsWith("image/") ? f.type : "image/png");
+  const r = await fetch("/api/telemetrie/corps", {method:"POST", headers:{"Content-Type":type, "X-Nom-Fichier":encodeURIComponent(f.name)}, body:f})
+    .then(x => x.json()).catch(() => ({error:"l'application ne répond pas"}));
+  if(r.error){ $("#corpsEtat").textContent = "Refusé : " + r.error; return; }
+  appliquerCorpsUi(r.corps);
+});
+$("#corpsRetirer").addEventListener("click", async () => appliquerTelOverlay(await api("/api/telemetrie/corps/retirer", {})));
+$("#telOverlayBascule").addEventListener("click", async () => {
+  const t = await api("/api/telemetrie/overlay", {ouvert: !Scan.telOuvert});
+  appliquerTelOverlay(t);
+  // Sans la fenetre de l'app (navigateur), l'overlay s'ouvre dans une fenetre du navigateur.
+  if(t.reglages && t.reglages.tel_overlay && !t.fenetre) window.open("/overlay-telemetrie", "overlayTelemetrie", "width=320,height=260");
+});
+setInterval(suivreTelemetrie, 500);
+
+// --- Barres d'avancement des mises a jour ---------------------------------
+const Taches = {catalogue:false, fin:{}};
+function majBarre(id, enCours, pct, texte, erreur){
+  const el = $("#" + id);
+  // Une fois finie, la barre reste pleine et verte 4 s, puis disparait.
+  if(enCours) delete Taches.fin[id];
+  else if(el.dataset.actif === "1" && !erreur) Taches.fin[id] = Date.now();
+  el.dataset.actif = enCours ? "1" : "";
+  const recente = Taches.fin[id] && Date.now() - Taches.fin[id] < 4000;
+  el.hidden = !enCours && !recente;
+  if(el.hidden) return;
+  const connu = typeof pct === "number";
+  const valeur = enCours ? (connu ? Math.max(0, Math.min(100, pct)) : 0) : 100;
+  el.classList.toggle("indetermine", enCours && !connu);
+  el.classList.toggle("fini", !enCours);
+  el.querySelector("i").style.width = valeur + "%";
+  el.setAttribute("aria-valuenow", Math.round(valeur));
+  el.querySelector("span").textContent = enCours ? `${texte || "En cours"}${connu ? " · " + Math.round(valeur) + " %" : "…"}` : "Terminé";
+}
+async function suivreTaches(){
+  const t = await api("/api/taches").catch(() => null);
+  if(!t) return;
+  if(t.catalogue){
+    majBarre("avanceCatalogue", t.catalogue.running, t.catalogue.pct, t.catalogue.text, t.catalogue.error);
+    // A la fin du catalogue, on recharge les plans tout de suite.
+    if(Taches.catalogue && !t.catalogue.running && P){ P.task = t.catalogue; load(); }
+    Taches.catalogue = t.catalogue.running;
+    if(t.catalogue.running && P){ P.task = t.catalogue; renderHeader(); }
+  }
+  if(t.trad){
+    majBarre("avanceTrad", t.trad.en_cours, t.trad.pct, t.trad.texte, t.trad.erreur);
+    if(t.trad.en_cours){ ui.trad = t.trad; renderTrad(); }
+  }
+  if(t.prix) majBarre("avancePrix", t.prix.en_cours, t.prix.pct, t.prix.etape, t.prix.erreur);
+}
+setInterval(suivreTaches, 1000);
+suivreTaches();
+document.querySelector(".onglets").addEventListener("click", () => setTimeout(suivrePrix, 50));
+</script>
+</body>
+</html>

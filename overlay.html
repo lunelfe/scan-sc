@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scan SC - Prix</title>
+<style>
+:root{color-scheme:dark;--text:#ece3cc;--muted:#a79f8c;--accent:#e8485c;--ok:#7fce8f;--warn:#e8b45a;--fond:18,18,28;--op:.8;--taille:15px}
+/* Fond noir : c'est la visibilite de la fenetre (transparence Windows) qui le fait passer du noir au transparent. */
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+body{color:var(--text);font:var(--taille)/1.35 "Segoe UI",system-ui,sans-serif;user-select:none;cursor:move}
+.cadre{box-sizing:border-box;height:100%;display:flex;flex-direction:column;background:rgba(var(--fond),var(--op));border:1px solid rgba(232,72,92,calc(var(--op) * .9));border-radius:8px;padding:.45em .7em;text-shadow:0 1px 2px #010101}
+header{display:flex;align-items:center;gap:.5em;font-size:.78em;color:var(--muted);background:#15151f;border:1px solid #2c2c3a;border-radius:5px;padding:.25em .5em;margin:0 -.3em .35em}
+header b{color:var(--accent);letter-spacing:.06em}
+header span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{background:#1d1d29;border:0;border-radius:4px;color:var(--muted);font:inherit;font-size:1.15em;cursor:pointer;padding:0 .15em;line-height:1}
+header button:hover{color:var(--text)}
+/* Liste defilable a la molette ; min-height:0 laisse la liste retrecir dans le cadre. */
+.avance{height:3px;background:rgba(255,255,255,.1);border-radius:2px;margin:-.15em 0 .35em;overflow:hidden}
+.avance i{display:block;height:100%;width:0;background:var(--accent);transition:width .4s ease}
+main{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding-right:.3em;scrollbar-width:thin;scrollbar-color:rgba(232,72,92,.55) transparent}
+main::-webkit-scrollbar{width:6px}
+main::-webkit-scrollbar-thumb{background:rgba(232,72,92,.55);border-radius:3px}
+main::-webkit-scrollbar-track{background:transparent}
+.fiche{padding:.25em 0;border-bottom:1px solid rgba(255,255,255,.07)}
+.fiche:last-child{border:0}
+.nom{font-weight:700;display:flex;gap:.5em;align-items:baseline}
+.nom small{font-weight:400;color:var(--warn)}
+.ligne{display:flex;gap:.45em;font-size:.88em;font-variant-numeric:tabular-nums}
+.ligne .t{color:var(--muted);min-width:4.6em}
+.ligne .v{color:var(--ok);font-weight:600}
+.ligne .l{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.total{border:1px solid rgba(232,180,90,.45);border-radius:6px;padding:.25em .45em;margin-bottom:.3em}
+.total .nom{color:var(--warn)}
+.vide{color:var(--muted);font-size:.85em;padding-top:.3em}</style>
+</head>
+<body>
+<div class="cadre">
+  <header><b>PRIX</b><span id="etat">Chargement…</span><button id="maj" title="Mettre à jour les prix UEX">⟳</button><button id="fermer" title="Fermer l'overlay">×</button></header>
+  <div class="avance" id="avance" hidden role="progressbar" aria-label="Mise à jour des prix"><i></i></div>
+  <main id="liste" aria-live="polite"></main>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => Number(n).toLocaleString("fr-FR");
+const api = (p, b) => fetch(p, b === undefined ? undefined : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(b)}).then(r => r.json());
+
+function age(t){
+  if(!t) return "jamais";
+  const m = Math.round((Date.now() / 1000 - t) / 60);
+  return m < 1 ? "à l'instant" : m < 60 ? `il y a ${m} min` : `il y a ${Math.round(m / 60)} h`;
+}
+function prixLigne(titre, p, r, unite){
+  if(!p) return `<div class="ligne"><span class="t">${titre}</span><span class="l">pas de relevé</span></div>`;
+  const [v, lieu] = p;
+  return `<div class="ligne"><span class="t">${titre}</span><span class="v">${fmt(v)}</span><span class="l">${unite}${r.overlay_lieu && lieu ? " · " + esc(lieu) : ""}</span></div>`;
+}
+// Valeur du minerai contenu dans 1 SCU de roche : prix par SCU x pourcentage.
+const part = (p, pct) => p ? Math.round(p[0] * pct / 100) : null;
+function ligneRoche(f, r){
+  const b = r.overlay_brut ? part(f.brut, f.pourcent) : null, raf = r.overlay_raffine ? part(f.raffine, f.pourcent) : null;
+  const morceaux = [b != null ? `brut <span class="v">${fmt(b)}</span>` : "", raf != null ? `raffiné <span class="v">${fmt(raf)}</span>` : ""].filter(Boolean);
+  return morceaux.length ? `<div class="ligne"><span class="t">1 SCU roche</span><span>${morceaux.join(" · ")} <span class="l">aUEC</span></span></div>` : "";
+}
+function totalRoche(liste, r){
+  // Les minerais avec pourcentage de la lecture la plus recente forment le rocher scanne.
+  const avecPct = liste.filter(f => f.type === "minerai" && f.pourcent != null);
+  if(!avecPct.length) return "";
+  const derniere = Math.max(...avecPct.map(f => f.lecture || 0));
+  const roche = avecPct.filter(f => (f.lecture || 0) === derniere);
+  const somme = cle => roche.reduce((s, f) => s + (part(f[cle], f.pourcent) || 0), 0);
+  const morceaux = [r.overlay_brut ? `brut <span class="v">${fmt(somme("brut"))}</span>` : "", r.overlay_raffine ? `raffiné <span class="v">${fmt(somme("raffine"))}</span>` : ""].filter(Boolean);
+  if(!morceaux.length) return "";
+  return `<div class="fiche total"><div class="nom">Rocher : 1 SCU vaut</div><div class="ligne"><span>${morceaux.join(" · ")} <span class="l">aUEC</span></span></div></div>`;
+}
+function fiche(f, r){
+  if(f.type === "minerai"){
+    const pct = f.pourcent != null ? `<small>${String(f.pourcent).replace(".", ",")} %</small>` : "";
+    let h = `<div class="fiche"><div class="nom">${esc(f.nom)}${pct}</div>`;
+    if(r.overlay_brut) h += prixLigne("Brut", f.brut, r, "aUEC/SCU");
+    if(r.overlay_raffine) h += prixLigne("Raffiné", f.raffine, r, "aUEC/SCU");
+    if(f.pourcent != null) h += ligneRoche(f, r);
+    return h + "</div>";
+  }
+  if(!r.overlay_objets) return "";
+  let h = `<div class="fiche"><div class="nom">${esc(f.nom)}</div>`;
+  h += prixLigne("Boutique", f.achat, r, "aUEC");
+  if(f.vente) h += prixLigne("Revente", f.vente, r, "aUEC");
+  return h + "</div>";
+}
+async function suivre(){
+  let e;
+  try { e = await api("/api/prix/etat"); } catch { $("#etat").textContent = "Scan SC fermé"; return; }
+  const r = e.reglages;
+  document.documentElement.style.setProperty("--op", r.overlay_opacite / 100);
+  document.documentElement.style.setProperty("--taille", r.overlay_taille + "px");
+  const p = e.prix;
+  $("#avance").hidden = !p.en_cours;
+  if(p.en_cours) $("#avance i").style.width = (p.pct || 0) + "%";
+  $("#etat").textContent = p.en_cours ? `Mise à jour des prix ${Math.round(p.pct || 0)} %` : p.erreur ? p.erreur : !e.pret ? "Démarrage de la lecture…" : `UEX ${age(p.date)}`;
+  const html = totalRoche(e.objets, r) + e.objets.map(f => fiche(f, r)).join("");
+  $("#liste").innerHTML = html || `<div class="vide">Rien de reconnu. Lève un objet au rayon tracteur ou scanne un rocher.</div>`;
+}
+$("#maj").addEventListener("click", () => api("/api/prix/maj", {}).then(suivre));
+$("#fermer").addEventListener("click", () => api("/api/prix/overlay", {ouvert:false}));
+setInterval(suivre, 1000);
+suivre();
+</script>
+</body>
+</html>

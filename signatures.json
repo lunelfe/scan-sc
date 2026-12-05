@@ -1,0 +1,40 @@
+{
+  "_source": "Valeurs communautaires, pas officielles : starvein.app/en/signatures et RainbowRamen/sc-mining-hud (4.7 PTU). A verifier apres chaque patch.",
+  "vaisseau": {
+    "Quantainium": 3170,
+    "Stileron": 3185,
+    "Savrilium": 3200,
+    "Ouratite": 3370,
+    "Riccite": 3385,
+    "Lindinium": 3400,
+    "Beryl": 3540,
+    "Taranite": 3555,
+    "Borase": 3570,
+    "Or": 3585,
+    "Bexalite": 3600,
+    "Laranite": 3825,
+    "Aslarite": 3840,
+    "Titane": 3855,
+    "Tungstène": 3870,
+    "Agricium": 3885,
+    "Torite": 3900,
+    "Héphaestanite": 4180,
+    "Étain": 4195,
+    "Quartz": 4210,
+    "Corindon": 4225,
+    "Cuivre": 4240,
+    "Silicium": 4255,
+    "Fer": 4270,
+    "Aluminium": 4285,
+    "Glace": 4300
+  },
+  "roc": {
+    "Gisement ROC": 4000
+  },
+  "fps": {
+    "Gisement à main": 3000
+  },
+  "ferraille": {
+    "Ferraille": 2000
+  }
+}

@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scan SC - Télémétrie</title>
+<style>
+:root{
+  color-scheme:dark;
+  --op:.85; --taille:15px;
+  --fond:9,15,26; --carte:14,23,38; --carte2:18,30,49;
+  --bord:#1f3350; --texte:#e7eef8; --muted:#7d90aa; --cyan:#3fb4f0; --cyan2:#1d6f9e;
+  --jaune:#f2c230; --rouge:#ef4b5c; --vert:#4fd18b; --ambre:#f29b30;
+}
+/* Fond noir : la transparence vient de la fenetre (comme l'overlay des prix). */
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+body{color:var(--texte);font:var(--taille)/1.3 "Segoe UI","Bahnschrift",system-ui,sans-serif;user-select:none;cursor:move}
+*{box-sizing:border-box}
+.ecran{height:100%;display:flex;flex-direction:column;gap:.6em;padding:.7em;background:rgba(var(--fond),var(--op));border:1px solid rgba(63,180,240,calc(var(--op)*.35));border-radius:12px;container-type:inline-size}
+.cap{font-size:.68em;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.num{font-variant-numeric:tabular-nums;font-weight:700}
+.carte{background:rgba(var(--carte),calc(var(--op) + .1));border:1px solid var(--bord);border-radius:10px;padding:.65em .8em}
+
+/* En-tete */
+header{display:flex;align-items:center;gap:.8em}
+.logo{width:2.4em;height:2.4em;border-radius:50%;border:1px solid var(--bord);display:grid;place-items:center;background:radial-gradient(circle,#1b2c44,#0b1320);color:var(--cyan);font-size:.9em;font-weight:800;letter-spacing:.04em;flex:none}
+.titre{min-width:0;flex:1}
+.titre h1{margin:0;font-size:1.45em;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.titre p{margin:0;color:var(--muted);font-size:.85em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pastille{display:inline-flex;align-items:center;gap:.45em;border:1px solid var(--bord);border-radius:999px;padding:.35em .9em;font-size:.72em;letter-spacing:.16em;font-weight:700;text-transform:uppercase;background:rgba(var(--carte2),.9);white-space:nowrap}
+.pastille.alerte{background:var(--jaune);color:#1a1404;border-color:var(--jaune)}
+.pastille.live i{width:.55em;height:.55em;border-radius:50%;background:var(--vert);box-shadow:0 0 .5em var(--vert)}
+.pastille.attente i{background:var(--ambre);box-shadow:none}
+header button{background:rgba(var(--carte2),.9);border:1px solid var(--bord);border-radius:50%;width:2.1em;height:2.1em;color:var(--muted);font:inherit;cursor:pointer;flex:none}
+header button:hover{color:var(--texte)}
+
+/* Grille principale : 3 colonnes, une seule quand l'overlay est etroit */
+.grille{flex:1;min-height:0;display:grid;grid-template-columns:minmax(13em,1fr) minmax(16em,1.75fr) minmax(13em,1fr);gap:.6em;overflow:auto;scrollbar-width:none}
+.col{display:flex;flex-direction:column;gap:.6em;min-width:0;min-height:0}
+/* Une colonne : chaque bloc garde sa hauteur et la grille defile (sinon les colonnes se chevauchent). */
+@container (max-width:52em){.grille{grid-template-columns:1fr;grid-auto-rows:max-content}.col{min-height:auto}.corps{min-height:15em}.centre .scene{min-height:14em}}
+
+/* Corps */
+.corps{position:relative;flex:1;min-height:12em;display:flex;flex-direction:column}
+.corps .haut{display:flex;justify-content:space-between}
+.corps .grand{font-size:2.3em;line-height:1}
+/* Corps : image sur fond noir, fondue dans la carte (le noir disparait en mode « screen »),
+   bords adoucis pour effacer les panneaux du decor. La teinte suit la sante. */
+.corps{overflow:hidden}
+.corps .img-corps{position:absolute;left:50%;bottom:0;transform:translateX(-50%);height:calc(100% - 4.6em);max-width:90%;object-fit:contain;
+  mix-blend-mode:screen;pointer-events:none;
+  -webkit-mask-image:linear-gradient(90deg,transparent 4%,#000 24%,#000 76%,transparent 96%),linear-gradient(180deg,#000 85%,transparent);
+  -webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent 4%,#000 24%,#000 76%,transparent 96%),linear-gradient(180deg,#000 85%,transparent);mask-composite:intersect}
+/* Teinte fiable : gris -> sepia (base orangee) -> saturation -> petit decalage de teinte. */
+.corps .img-corps.orange{filter:grayscale(1) sepia(1) saturate(4) hue-rotate(-8deg) brightness(1.05)}
+.corps .img-corps.rouge{filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-42deg) brightness(1.1);animation:pouls 1.1s ease-in-out infinite}
+@keyframes pouls{50%{opacity:.6}}
+/* Image choisie par le joueur : meme rendu hologramme, en cyan quand il est en forme. */
+.corps .img-corps.perso{filter:grayscale(1) sepia(1) saturate(3) hue-rotate(155deg) brightness(1.1) contrast(1.1)}
+/* Modele 3D : la teinte et la pulsation sont calculees dans le rendu. */
+.corps canvas.img-corps{width:100%;max-width:none}
+.corps .note-corps{position:absolute;left:.8em;right:.8em;bottom:.5em;z-index:1;text-align:center;font-size:.7em;color:var(--muted)}
+.corps .haut{position:relative;z-index:1}
+.coeur{display:flex;align-items:center;gap:.3em;justify-content:flex-end}
+.coeur svg{height:1.3em;width:1.3em}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:.9em .8em}
+.mesure .val{font-size:1.4em}
+.mesure .val small{font-size:.55em;color:var(--muted);font-weight:600;margin-left:.1em}
+.barre{height:.3em;border-radius:3px;background:rgba(255,255,255,.08);margin-top:.35em;overflow:hidden}
+.barre i{display:block;height:100%;background:var(--cyan);border-radius:3px;transition:width .4s ease}
+.bas .barre i{background:var(--rouge)} .moyen .barre i{background:var(--ambre)}
+.bas .val{color:var(--rouge)}
+.ligne{display:flex;justify-content:space-between;align-items:baseline;gap:.6em}
+
+/* Centre : vaisseau */
+.centre{min-height:0}
+.scene{position:relative;flex:1;min-height:18em;padding:0;overflow:hidden;display:grid;place-items:center}
+.scene .anneau{position:absolute;width:62%;aspect-ratio:1;border-radius:50%;border:1px solid rgba(63,180,240,.12);box-shadow:0 0 0 1.6em rgba(63,180,240,.025),0 0 0 3.2em rgba(63,180,240,.02)}
+.scene .anneau::after{content:"";position:absolute;inset:-1px;border-radius:50%;border-top:1px solid rgba(63,180,240,.45);animation:tour 9s linear infinite}
+@keyframes tour{to{transform:rotate(360deg)}}
+.scene img{position:relative;width:78%;max-height:72%;object-fit:cover;aspect-ratio:16/9;border-radius:50%/40%;
+  -webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 55%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 55%,transparent 100%);
+  filter:saturate(.75) brightness(.95) contrast(1.05)}
+.scene .silhouette{position:relative;width:46%;max-height:70%;color:#6f8fb4;filter:drop-shadow(0 0 1.2em rgba(63,180,240,.25))}
+/* Modele 3D du vaisseau (StarBreaker), a la place de l'image : fond noir fondu dans la carte. */
+.scene canvas{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:screen;pointer-events:none;
+  -webkit-mask-image:radial-gradient(ellipse 58% 58% at 50% 50%,#000 70%,transparent 100%);mask-image:radial-gradient(ellipse 58% 58% at 50% 50%,#000 70%,transparent 100%)}
+.scene .note{position:absolute;bottom:.5em;left:0;right:0;text-align:center;font-size:.7em;color:var(--muted)}
+.tuile{position:absolute;min-width:9.5em;background:rgba(var(--carte2),.92);border:1px solid var(--bord);border-radius:10px;padding:.55em .8em;display:flex;gap:.6em;align-items:center;z-index:1}
+.tuile.vive{border:2px solid var(--jaune);box-shadow:0 0 .8em rgba(242,194,48,.18)}
+.tuile .ico{width:2em;height:2em;border-radius:8px;background:rgba(255,255,255,.04);display:grid;place-items:center;color:var(--muted);flex:none}
+.tuile .ico svg{width:1.1em;height:1.1em}
+.tuile b{display:block;font-size:1.15em;letter-spacing:.06em;text-transform:uppercase}
+.tuile small{color:var(--muted);font-size:.8em}
+.hg{top:.7em;left:.7em}.hd{top:.7em;right:.7em}.bg{bottom:.7em;left:.7em}.bd{bottom:.7em;right:.7em}
+
+/* Les systemes passent sur deux lignes plutot que de couper leur nom */
+.systemes{display:grid;grid-template-columns:repeat(auto-fit,minmax(4.8em,1fr));gap:.35em;padding:.45em}
+.sys{border:1px solid var(--bord);border-radius:8px;padding:.45em .1em .35em;text-align:center;font-size:.62em;letter-spacing:.06em;font-weight:700;text-transform:uppercase;color:var(--muted);background:rgba(255,255,255,.015);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sys.on{color:#cfe8fb;background:linear-gradient(180deg,rgba(29,111,158,.45),rgba(29,111,158,.2));border-color:rgba(63,180,240,.5)}
+.sys .pt{display:block;width:.55em;height:.55em;border-radius:50%;margin:0 auto .35em;background:#2b3a50}
+.sys.on .pt{background:var(--cyan);box-shadow:0 0 .5em var(--cyan)}
+.voyants{display:grid;grid-template-columns:repeat(10,1fr);gap:.35em;padding:.45em}
+.voy{border:1px solid var(--bord);border-radius:7px;padding:.45em 0;text-align:center;font-size:.7em;letter-spacing:.1em;font-weight:700;color:#3a4a60}
+.voy.nominal{color:#9fb4cc}
+.voy.minor{color:#1a1404;background:var(--ambre);border-color:var(--ambre)}
+.voy.major{color:#fff;background:var(--rouge);border-color:var(--rouge);box-shadow:0 0 .7em rgba(239,75,92,.5)}
+.voy.clignote{animation:clignote 1s steps(2) infinite}
+@keyframes clignote{50%{opacity:.35}}
+
+/* Droite */
+.vitesse .grand{font-size:2.6em;line-height:1}
+.vitesse .grand small{font-size:.32em;color:var(--muted);margin-left:.2em;letter-spacing:.08em}
+.g{background:rgba(255,255,255,.05);border-radius:6px;padding:.2em .5em;font-size:.9em}
+.trio{display:grid;grid-template-columns:repeat(3,1fr);gap:.5em;margin-top:.6em}
+.trio .val{font-size:1.15em}
+.aides{display:grid;grid-template-columns:1fr 1fr;gap:.4em}
+.aide{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--bord);border-radius:8px;padding:.45em .6em;font-size:.68em;letter-spacing:.12em;font-weight:700;text-transform:uppercase;color:var(--muted)}
+.aide.on{color:var(--texte);background:rgba(29,111,158,.22);border-color:rgba(63,180,240,.35)}
+.aide.off{opacity:.4}
+.inter{width:2.2em;height:1.15em;border-radius:999px;background:#25344a;position:relative;flex:none}
+.inter::after{content:"";position:absolute;top:.15em;left:.17em;width:.85em;height:.85em;border-radius:50%;background:#8091a8;transition:left .2s}
+.aide.on .inter{background:var(--cyan)} .aide.on .inter::after{left:1.17em;background:#fff}
+.carbu .ligne{margin:.2em 0}
+.carbu .barre{flex:1;margin:0 .6em}
+.armes .arme{display:flex;justify-content:space-between;gap:.5em;border:1px solid var(--bord);border-radius:8px;padding:.45em .6em;margin-top:.4em;font-size:.88em}
+.armes .arme span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.etiq{font-size:.68em;letter-spacing:.14em;font-weight:700;color:var(--cyan)}
+.etiq.non{color:var(--muted)}
+.cm{display:grid;grid-template-columns:1fr 1fr;gap:.4em;margin-top:.4em}
+.cm div{border:1px solid var(--bord);border-radius:8px;padding:.4em .6em;display:flex;justify-content:space-between;align-items:baseline}
+.cm .num{font-size:1.25em}
+.recent{flex:1;min-height:5em;overflow:hidden}
+.recent ol{list-style:none;margin:.4em 0 0;padding:0}
+.recent li{display:flex;justify-content:space-between;gap:.5em;font-size:.88em;padding:.18em 0}
+.recent li span:last-child{color:var(--muted);font-size:.85em;white-space:nowrap}
+.vide{color:var(--muted);text-align:center;font-size:.9em}
+.cache{display:none!important}
+</style>
+</head>
+<body>
+<div class="ecran">
+  <header>
+    <div class="logo" id="logo">SC</div>
+    <div class="titre"><h1 id="nom">Télémétrie</h1><p id="fabricant">Scan SC</p></div>
+    <span class="pastille alerte cache" id="nbAlertes"></span>
+    <span class="pastille cache" id="role"></span>
+    <span class="pastille live attente" id="live"><i></i><span>Attente</span></span>
+    <button id="fermer" title="Fermer l'overlay">×</button>
+  </header>
+
+  <div class="grille" id="grille">
+    <!-- Personnage -->
+    <section class="col" id="colPerso">
+      <div class="carte corps">
+        <div class="haut"><span class="cap">Corps</span><span class="cap" id="etatCorps">—</span></div>
+        <div class="haut" style="margin-top:.5em">
+          <div><div class="cap">Santé</div><div class="grand num" id="sante">—</div></div>
+          <div><div class="cap" style="text-align:right">Pouls</div>
+            <div class="coeur"><svg viewBox="0 0 24 24" fill="none" stroke="#ef4b5c" stroke-width="2"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/><path d="M5 12h3l2-3 2 5 2-3h5"/></svg><span class="grand num" id="pouls" style="font-size:1.6em">—</span></div></div>
+        </div>
+        <img class="img-corps" id="imgCorps" src="/corps.webp" alt="">
+        <canvas class="img-corps cache" id="corps3d"></canvas>
+        <div class="note-corps cache" id="noteCorps"></div>
+      </div>
+      <div class="carte duo">
+        <div class="mesure" id="mOxy"><div class="cap">Oxygène</div><div class="val num">—</div><div class="barre"><i></i></div></div>
+        <div class="mesure" id="mTemp"><div class="cap">Temp. corps</div><div class="val num">—</div><div class="barre"><i></i></div></div>
+        <div class="mesure" id="mFaim"><div class="cap">Nourriture</div><div class="val num">—</div><div class="barre"><i></i></div></div>
+        <div class="mesure" id="mSoif"><div class="cap">Eau</div><div class="val num">—</div><div class="barre"><i></i></div></div>
+      </div>
+      <div class="carte ligne"><span class="cap">Portefeuille</span><span><span class="num" id="uec">—</span> <span class="cap">aUEC</span></span></div>
+      <div class="carte ligne"><span class="cap">Extérieur</span><span id="exterieur" class="num">—</span></div>
+    </section>
+
+    <!-- Vaisseau -->
+    <section class="col centre" id="colCentre">
+      <div class="carte scene" id="scene">
+        <div class="anneau"></div>
+        <img id="image" alt="" class="cache">
+        <canvas id="vaisseau3d" class="cache"></canvas>
+        <svg class="silhouette" id="silhouette" viewBox="0 0 200 220" fill="rgba(140,170,205,.18)" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+          <path d="M100 8l10 40 6 34 52 52 20 40-4 10-56-20-10 30h-36l-10-30-56 20-4-10 20-40 52-52 6-34z"/>
+          <path d="M100 30v150M80 150l-8 34M120 150l8 34M66 120l34 10 34-10" stroke-opacity=".5"/>
+          <path d="M92 60h16l-8-26z" fill="rgba(63,180,240,.35)"/>
+        </svg>
+        <div class="note" id="noteImage"></div>
+        <div class="tuile hg" id="tTrain"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 15h18M6 15l2-6h8l2 6M7 19a1.5 1.5 0 1 0 0-.1M17 19a1.5 1.5 0 1 0 0-.1"/></svg></span><div><span class="cap">Train</span><b>—</b><small></small></div></div>
+        <div class="tuile hd" id="tLum"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></span><div><span class="cap">Lumières</span><b>—</b></div></div>
+        <div class="tuile bg" id="tPorte"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 21V3h14v18M3 21h18M15 12h.01"/></svg></span><div><span class="cap">Portes</span><b>—</b><small></small></div></div>
+        <div class="tuile bd" id="tBoost"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span><div><span class="cap">Boost</span><b>—</b><small></small></div></div>
+      </div>
+      <div class="carte systemes" id="systemes"></div>
+      <div class="carte voyants" id="voyants"></div>
+    </section>
+
+    <!-- Vol -->
+    <section class="col" id="colVol">
+      <div class="carte vitesse">
+        <div class="ligne"><span class="cap">Vitesse</span><span class="g num" id="g">G —</span></div>
+        <div class="grand num" id="vitesse">—<small>M/S</small></div>
+        <div class="trio">
+          <div><div class="cap">Cap</div><div class="val num" id="cap">—</div></div>
+          <div><div class="cap">Alt.</div><div class="val num" id="alt">—</div></div>
+          <div><div class="cap">Vert.</div><div class="val num" id="vert">—</div></div>
+        </div>
+      </div>
+      <div class="carte aides" id="aides"></div>
+      <div class="carte carbu">
+        <div class="ligne mesure" id="cH2"><span class="cap">H₂</span><span class="barre"><i></i></span><span class="num val">—</span></div>
+        <div class="ligne mesure" id="cQt"><span class="cap">Quantum</span><span class="barre"><i></i></span><span class="num val">—</span></div>
+      </div>
+      <div class="carte armes" id="armes">
+        <div class="ligne"><span class="cap">Armes</span><span class="cap" id="cardans"></span></div>
+        <div id="listeArmes"></div>
+        <div class="cm"><div><span class="cap">Leurres</span><span class="num" id="leurres">—</span></div><div><span class="cap">Bruit</span><span class="num" id="bruit">—</span></div></div>
+      </div>
+      <div class="carte recent"><span class="cap">Récent</span><ol id="recent"></ol></div>
+    </section>
+  </div>
+</div>
+<script src="/corps3d.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const api = (p, b) => fetch(p, b === undefined ? undefined : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(b)}).then(r => r.json());
+const n = (v, d = 0) => v == null ? "—" : Number(v).toLocaleString("fr-FR", {maximumFractionDigits:d, minimumFractionDigits:d});
+const montrer = (el, oui) => el.classList.toggle("cache", !oui);
+
+const SYSTEMES = [["powerplants","Centrale"],["engines","Moteurs"],["weapons","Armes"],["shield_generators","Boucliers"],["shield_emitters","Émetteurs"],["coolers","Refroid."],["sensors","Capteurs"],["life_support","Survie"],["gravity_generators","Gravité"]];
+// (les noms longs restent lisibles : la grille passe sur deux lignes si besoin)
+const VOYANTS = ["pwr","wpn","thr","shld","cool","qdrv","radr","prox","hit","misl"];
+const AIDES = [["coupled","Couplé"],["cruise_mode","Croisière"],["g_safe","G-Safe"],["esp","ESP"],["speed_limiter","Limiteur"],["proximity_assist","Prox."]];
+const ETAT_DEPLOIEMENT = {deployed:"Sorti", retracted:"Rentré", deploying:"Sortie…", retracting:"Rentrée…"};
+// Seuils identiques aux annonces vocales (telemetrie_jeu.Alertes).
+const SEUILS = {sante:30, oxygene:25, faim:25, soif:25, hydrogene:15, quantum:10};
+
+$("#systemes").innerHTML = SYSTEMES.map(([k, t]) => `<div class="sys" data-k="${k}"><span class="pt"></span>${t}</div>`).join("");
+$("#voyants").innerHTML = VOYANTS.map(k => `<div class="voy" data-k="${k}">${k.toUpperCase()}</div>`).join("");
+$("#aides").innerHTML = AIDES.map(([k, t]) => `<div class="aide" data-k="${k}"><span>${t}</span><span class="inter"></span></div>`).join("");
+
+function mesure(id, pct, texte, seuil){
+  const el = $(id);
+  el.classList.toggle("bas", seuil != null && pct != null && pct < seuil);
+  el.classList.toggle("moyen", seuil != null && pct != null && pct >= seuil && pct < seuil * 2);
+  el.querySelector(".val").innerHTML = texte;
+  el.querySelector(".barre i").style.width = Math.max(0, Math.min(100, pct ?? 0)) + "%";
+}
+function pourcent(v){ return v == null ? "—" : `${Math.round(v)}<small>%</small>`; }
+
+// --- Journal « Récent » : construit en comparant deux états successifs ---
+const Recent = {avant:null, lignes:[]};
+function noter(texte){
+  Recent.lignes.unshift({texte, t:Date.now()});
+  Recent.lignes.length = Math.min(Recent.lignes.length, 8);
+}
+function suivreChangements(t){
+  const v = t.vaisseau, p = t.perso || {};
+  const maintenant = {
+    vaisseau: v ? (v.fiche && v.fiche.nom) || v.nom : null,
+    train: v && v.train, lum: v && v.lumieres, porte: v && v.porte, boost: v && v.boost_actif,
+    deplacement: p.deplacement,
+    sys: v ? Object.fromEntries(SYSTEMES.map(([k]) => [k, !!(v.alimentation || {})[k]])) : {},
+    voy: v ? Object.fromEntries(VOYANTS.map(k => [k, ((v.voyants || {})[k] || "")])) : {},
+  };
+  const a = Recent.avant;
+  Recent.avant = maintenant;
+  if(!a) return;
+  if(maintenant.vaisseau !== a.vaisseau) noter(maintenant.vaisseau ? `À bord : <b>${esc(maintenant.vaisseau.replaceAll("_", " "))}</b>` : "Débarqué");
+  if(maintenant.deplacement !== a.deplacement && maintenant.deplacement) noter(`Déplacement : <b>${esc({on_foot:"à pied", eva:"EVA", seated:"assis"}[maintenant.deplacement] || maintenant.deplacement)}</b>`);
+  if(!v || !a.vaisseau) return;
+  if(maintenant.train !== a.train && maintenant.train) noter(`Train <b>${esc(ETAT_DEPLOIEMENT[maintenant.train] || maintenant.train)}</b>`);
+  if(maintenant.lum !== a.lum) noter(`Lumières <b>${maintenant.lum ? "allumées" : "éteintes"}</b>`);
+  if(maintenant.porte !== a.porte && maintenant.porte) noter(`Portes <b>${maintenant.porte === "opened" ? "ouvertes" : "fermées"}</b>`);
+  if(maintenant.boost && !a.boost) noter("Boost <b>engagé</b>");
+  for(const [k, t] of SYSTEMES) if(maintenant.sys[k] !== a.sys[k]) noter(`${t} <b>${maintenant.sys[k] ? "alimenté" : "coupé"}</b>`);
+  for(const k of VOYANTS) if(maintenant.voy[k].startsWith("major") && !(a.voy[k] || "").startsWith("major")) noter(`<b style="color:var(--rouge)">${k.toUpperCase()}</b> défaut majeur`);
+}
+function afficherRecent(){
+  const age = t => { const s = Math.round((Date.now() - t) / 1000); return s < 5 ? "maintenant" : s < 60 ? `${s} s` : `${Math.round(s / 60)} min`; };
+  $("#recent").innerHTML = Recent.lignes.length ? Recent.lignes.map(l => `<li><span>${l.texte}</span><span>${age(l.t)}</span></li>`).join("") : `<li class="vide">Rien pour l'instant</li>`;
+}
+
+function perso(p){
+  $("#sante").textContent = p.sante == null ? "—" : Math.round(p.sante);
+  $("#sante").style.color = p.sante != null && p.sante < SEUILS.sante ? "var(--rouge)" : "";
+  $("#pouls").textContent = n(p.pouls);
+  const blesse = p.sante != null && p.sante < 100;
+  $("#etatCorps").textContent = p.sante == null ? "—" : p.sante < SEUILS.sante ? "Critique" : blesse ? "Blessé" : "En forme";
+  $("#etatCorps").style.color = p.sante != null && p.sante < SEUILS.sante ? "var(--rouge)" : "";
+  // Bleu en forme, orange sous 60 %, rouge et pulsant sous le seuil d'alerte.
+  const etatSante = p.sante == null ? "bleu" : p.sante < SEUILS.sante ? "rouge" : p.sante < 60 ? "orange" : "bleu";
+  $("#imgCorps").classList.toggle("orange", etatSante === "orange");
+  $("#imgCorps").classList.toggle("rouge", etatSante === "rouge");
+  if(Corps.vue) Corps.vue.teinte(TEINTES[etatSante], etatSante === "rouge");
+  mesure("#mOxy", p.oxygene, pourcent(p.oxygene), SEUILS.oxygene);
+  // Temperature du corps : barre centree sur 37 °C (pleine = normale).
+  const ecart = p.temperature == null ? null : 100 - Math.min(100, Math.abs(p.temperature - 37) * 25);
+  // Ambre au-dela de 1,2 °C d'ecart (barre < 70), rouge au-dela de 2,4 °C (barre < 40).
+  mesure("#mTemp", ecart, p.temperature == null ? "—" : `${n(p.temperature, 1)}<small>°C</small>`, null);
+  $("#mTemp").classList.toggle("bas", ecart != null && ecart < 40);
+  $("#mTemp").classList.toggle("moyen", ecart != null && ecart >= 40 && ecart < 70);
+  mesure("#mFaim", p.faim, pourcent(p.faim), SEUILS.faim);
+  mesure("#mSoif", p.soif, pourcent(p.soif), SEUILS.soif);
+  $("#uec").textContent = n(p.uec);
+  $("#exterieur").innerHTML = `${n(p.exterieur)} °C${p.respirable === false ? ' · <span style="color:var(--rouge)">air non respirable</span>' : p.respirable ? " · air respirable" : ""}`;
+}
+
+// --- Carte « Corps » : squelette par defaut, ou image / modele 3D choisi dans l'onglet Telemetrie ---
+const TEINTES = {bleu:[0.25, 0.71, 0.94], orange:[0.95, 0.61, 0.19], rouge:[0.94, 0.29, 0.36]};
+const Corps = {url:undefined, vue:null};
+function noteCorps(texte){ $("#noteCorps").textContent = texte || ""; montrer($("#noteCorps"), !!texte); }
+function corpsImage(src, perso){
+  $("#imgCorps").src = src;
+  $("#imgCorps").classList.toggle("perso", perso);
+  montrer($("#imgCorps"), true);
+  montrer($("#corps3d"), false);
+  if(Corps.vue) Corps.vue.arreter();
+}
+async function appliquerCorps(c){
+  const url = c ? c.url : null;
+  if(url === Corps.url) return;
+  Corps.url = url;
+  noteCorps("");
+  if(!c){ corpsImage("/corps.webp", false); return; }
+  if(c.type === "image"){ corpsImage(url, true); return; }
+  try {
+    if(!Corps.vue) Corps.vue = Corps3D.creer($("#corps3d"));
+    montrer($("#corps3d"), true);
+    montrer($("#imgCorps"), false);
+    noteCorps("Chargement du modèle…");
+    await Corps.vue.charger(url);
+    if(Corps.url === url) noteCorps("");
+  } catch(e) {
+    if(Corps.url !== url) return;
+    corpsImage("/corps.webp", false);
+    noteCorps("Modèle 3D illisible : " + e.message);
+  }
+}
+
+function tuile(id, valeur, sous, vive){
+  const el = $(id);
+  el.querySelector("b").textContent = valeur;
+  const s = el.querySelector("small");
+  if(s) s.textContent = sous || "";
+  el.classList.toggle("vive", !!vive);
+}
+
+// Modele 3D du vaisseau : remplace l'image et la silhouette quand il est pret.
+const Modele = {url:null, vue:null, erreur:null};
+async function modeleVaisseau(m){
+  const url = m && m.etat === "pret" ? m.url : null;
+  if(url !== Modele.url){
+    Modele.url = url;
+    Modele.erreur = null;
+    if(!url){ if(Modele.vue) Modele.vue.arreter(); }
+    else {
+      try {
+        if(!Modele.vue) Modele.vue = Corps3D.creer($("#vaisseau3d"), {vaisseau:true});
+        await Modele.vue.charger(url);
+      } catch(e) { if(Modele.url === url) Modele.erreur = "Modèle 3D illisible : " + e.message; }
+    }
+  }
+  return !!url && !Modele.erreur;
+}
+
+let imageCourante = null;
+function vaisseau(v){
+  const f = v.fiche || {};
+  $("#nom").textContent = (f.nom || v.nom).replaceAll("_", " ");
+  $("#fabricant").textContent = f.fabricant || v.fabricant || (f.cherche ? "Recherche de la fiche…" : v.nom.split("_")[0]);
+  $("#logo").textContent = (v.nom.split("_")[0] || "SC").slice(0, 4);
+  // Image du vaisseau (wiki), sinon silhouette.
+  // Modele 3D s'il est pret, sinon image du vaisseau (wiki), sinon silhouette.
+  const m = v.modele || {};
+  const en3d = m.etat === "pret" && !Modele.erreur;
+  modeleVaisseau(m);
+  montrer($("#vaisseau3d"), en3d);
+  if(f.image !== imageCourante){ imageCourante = f.image; if(f.image) $("#image").src = f.image; }
+  montrer($("#image"), !en3d && !!f.image);
+  montrer($("#silhouette"), !en3d && !f.image);
+  $("#noteImage").textContent = en3d ? "" : Modele.erreur || (["export", "echec"].includes(m.etat) ? m.message
+    : f.image ? "" : f.cherche ? "Recherche de l'image…" : "Pas d'image pour ce vaisseau");
+
+  const train = v.train;
+  tuile("#tTrain", train === "deployed" ? "Sorti" : train === "retracted" ? "Rentré" : ETAT_DEPLOIEMENT[train] || "—", v.pose ? "Posé" : "En vol", train === "retracted" || train === "deploying" || train === "retracting");
+  tuile("#tLum", v.lumieres ? "On" : "Off", "", !v.lumieres);
+  tuile("#tPorte", v.porte === "opened" ? "Ouvertes" : v.porte === "closed" ? "Fermées" : "Non lu", v.verrou === "locked" ? "Verrouillées" : v.verrou === "unlocked" ? "Déverrouillées" : "Pas lu depuis ce siège", v.porte === "opened");
+  tuile("#tBoost", v.boost_actif ? "Engagé" : (v.boost ?? 0) > 5 ? "Prêt" : "Vide", `Réserve ${n(v.boost)} %`, v.boost_actif);
+
+  document.querySelectorAll(".sys").forEach(el => el.classList.toggle("on", !!(v.alimentation || {})[el.dataset.k]));
+  document.querySelectorAll(".voy").forEach(el => {
+    const s = (v.voyants || {})[el.dataset.k] || "off";
+    el.className = "voy " + (s.startsWith("major") ? "major" : s.startsWith("minor") ? "minor" : s === "nominal" ? "nominal" : "") + (s.endsWith("flashing") ? " clignote" : "");
+  });
+  const majeurs = VOYANTS.filter(k => ((v.voyants || {})[k] || "").startsWith("major"));
+  $("#nbAlertes").textContent = `⚠ ${majeurs.length} alerte${majeurs.length > 1 ? "s" : ""}`;
+  montrer($("#nbAlertes"), majeurs.length > 0);
+
+  $("#vitesse").innerHTML = `${n(v.vitesse)}<small>M/S</small>`;
+  $("#g").textContent = `G ${n(v.g, 1)}`;
+  $("#cap").textContent = v.cap == null ? "—" : `${n(v.cap)}°`;
+  // Altitude radar pres du sol, sinon altitude.
+  $("#alt").textContent = v.radar != null && v.radar > 0 && v.radar < 1000 ? `${n(v.radar)} m` : v.altitude ? `${n(v.altitude / 1000, 1)} km` : "—";
+  $("#vert").textContent = n(v.vs, 0);
+  document.querySelectorAll(".aide").forEach(el => {
+    const a = (v.aides || {})[el.dataset.k] || {};
+    el.classList.toggle("on", !!a.actif);
+    el.classList.toggle("off", !a.dispo);
+  });
+  const moteurs = v.moteurs;
+  mesure("#cH2", v.hydrogene, v.hydrogene == null ? "n/l" : `${Math.round(v.hydrogene)} %`, moteurs ? SEUILS.hydrogene : null);
+  mesure("#cQt", v.quantum, v.quantum == null ? "n/l" : `${Math.round(v.quantum)} %`, moteurs ? SEUILS.quantum : null);
+
+  $("#cardans").textContent = v.cardans_verrouilles == null ? "" : v.cardans_verrouilles ? "🔒 Cardans verrouillés" : "Cardans libres";
+  $("#listeArmes").innerHTML = (v.armes_liste || []).map(a => `<div class="arme"><span>${a.nombre > 1 ? a.nombre + "× " : ""}${esc(a.nom.replaceAll("_", " "))}</span><span class="etiq ${a.pretes ? "" : "non"}">${a.pretes === a.nombre ? "PRÊTES" : a.alimentees ? `${a.pretes}/${a.nombre}` : "COUPÉES"}</span></div>`).join("") || `<div class="vide">Aucune arme</div>`;
+  $("#leurres").textContent = n((v.contre_mesures || {}).decoy);
+  $("#bruit").textContent = n((v.contre_mesures || {}).noise);
+}
+
+function aPied(p){
+  $("#nom").textContent = "Télémétrie";
+  // Assis dans un engin qui n'envoie pas de donnees vehicule (ATLS…) : le nom du siege
+  // commence en general par celui de l'engin (ARGO_ATLS_Seat… -> ARGO ATLS).
+  const engin = p && p.deplacement === "seated" && p.siege ? p.siege.split(/_Seat/i)[0].replaceAll("_", " ") : "";
+  $("#fabricant").textContent = p ? (engin ? `Assis · ${engin}` : {on_foot:"À pied", eva:"En EVA", seated:"Assis"}[p.deplacement] || "") : "";
+  $("#logo").textContent = "SC";
+  montrer($("#nbAlertes"), false);
+}
+
+async function suivre(){
+  let t;
+  try { t = await api("/api/telemetrie/etat"); }
+  catch { $("#live span").textContent = "Scan SC fermé"; $("#live").classList.add("attente"); return; }
+  const r = t.reglages || {};
+  document.documentElement.style.setProperty("--op", Math.min(1, (r.tel_overlay_opacite ?? 55) / 100 + .25));
+  document.documentElement.style.setProperty("--taille", (r.tel_overlay_taille ?? 15) + "px");
+  $("#live").classList.toggle("attente", !t.connecte);
+  $("#live span").textContent = !t.disponible ? "grpcio manquant" : t.connecte ? "Live" : "Attente";
+  $("#live").title = t.connecte ? `${n(t.debit)} messages/s` : t.message;
+  const p = t.connecte ? t.perso : null, v = t.connecte ? t.vaisseau : null;
+  const role = p && p.role && p.role !== "unspecified" ? {pilot:"Pilote", gunner:"Tireur", crew:"Équipage"}[p.role] || p.role : null;
+  $("#role").textContent = role || "";
+  montrer($("#role"), !!role);
+
+  montrer($("#colPerso"), r.tel_overlay_perso !== false);
+  appliquerCorps(t.corps);
+  montrer($("#colCentre"), r.tel_overlay_vaisseau !== false);
+  montrer($("#colVol"), r.tel_overlay_vaisseau !== false || r.tel_overlay_armes !== false);
+  montrer($("#armes"), r.tel_overlay_armes !== false && !!v);
+  if(p) perso(p);
+  if(v) vaisseau(v); else aPied(p);
+  // Sans vaisseau, le centre et la colonne de vol n'ont rien a montrer.
+  for(const id of ["#tTrain", "#tLum", "#tPorte", "#tBoost", "#systemes", "#voyants"]) montrer($(id), !!v);
+  if(!v){
+    if(Modele.url){ modeleVaisseau(null); montrer($("#vaisseau3d"), false); }
+    if(imageCourante !== null || !$("#image").classList.contains("cache")){ imageCourante = null; montrer($("#image"), false); montrer($("#silhouette"), true); }
+    $("#noteImage").textContent = !t.connecte ? (t.cfg === false ? "Ajoute grpc.client.server.enabled = 1 dans LIVE\\user.cfg, puis relance le jeu." : "En attente du jeu…") : "Monte dans un vaisseau";
+    document.querySelectorAll(".sys").forEach(el => el.classList.remove("on"));
+    document.querySelectorAll(".voy").forEach(el => el.className = "voy");
+  }
+  $("#colVol").querySelectorAll(".vitesse, .aides, .carbu").forEach(el => montrer(el, !!v && r.tel_overlay_vaisseau !== false));
+  if(t.connecte) suivreChangements(t);
+  afficherRecent();
+}
+$("#fermer").addEventListener("click", () => api("/api/telemetrie/overlay", {ouvert:false}));
+setInterval(suivre, 250);
+suivre();
+</script>
+</body>
+</html>
