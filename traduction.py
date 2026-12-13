@@ -19,7 +19,7 @@ import chemins
 import plans
 
 JEU = r"C:\Program Files\Roberts Space Industries\StarCitizen"
-CANAUX = ("LIVE",)  # PTU retire a la demande ; remettre "PTU" pour le reactiver
+CANAUX = ("LIVE", "PTU")
 DOSSIER = os.path.join(plans.DATA_DIR, "traduction")
 # Fichiers deja prepares a la main a cote de la traduction, repris au premier lancement.
 ANCIENNES_BASES = os.path.join(os.path.expanduser("~"), "Desktop", "claude", "StarCitizen-FR")
@@ -28,8 +28,15 @@ SOURCES = {
     "LIVE": "https://raw.githubusercontent.com/fplantinet/starcitizen-traduction-fr/main/dist/global.ini",
     "PTU": "https://raw.githubusercontent.com/Raz0rLegend/404-VerseTrad/main/Trad-France-PTU/data/Localization/french_(france)/global.ini",
 }
-# Textes anglais du jeu (pack BeltaKoda, a jour du LIVE) : on n'en garde que les titres de mission,
-# pour relier les contrats aux variantes du catalogue.
+# Packs francais du LIVE. La source principale est completee par l'autre pour les textes
+# qu'elle n'a pas encore (utile le jour d'un patch), puis par l'anglais en dernier recours.
+PACKS = {
+    "fplantinet": ("fplantinet", SOURCES["LIVE"]),
+    "404": ("404-VerseTrad", "https://raw.githubusercontent.com/Raz0rLegend/404-VerseTrad/main/Trad-France/data/Localization/french_(france)/global.ini"),
+}
+FICHIER_CHOIX = "source.json"
+# Textes anglais du jeu (pack BeltaKoda, a jour du LIVE) : titres de mission pour relier les
+# contrats au catalogue, et textes de secours pour ce qu'aucun pack francais n'a encore.
 SOURCE_ANGLAIS = "https://raw.githubusercontent.com/BeltaKoda/ScCompLangPackRemix/main/LIVE/data/Localization/english/global.ini"
 FICHIER_TITRES = "titres_en.json"
 # Reputation gagnee par mission (star-citizen.wiki) : {nom technique: [titre anglais, faction, reputation]}.
@@ -53,7 +60,11 @@ LIBELLES = [("Debug Name(s):", "Nom(s) technique(s) :"),
             ("Cooldown:", "Délai de réapparition :"),
             ("Ships to Expect", "Vaisseaux attendus"),
             ("Potential Blueprints", "Blueprints possibles"),
-            ("Multiple Blueprint Pools", "Plusieurs listes de blueprints")]
+            ("Multiple Blueprint Pools", "Plusieurs listes de blueprints"),
+            # Libelles du pack 404-VerseTrad, ramenes aux memes que fplantinet.
+            ("BP Potentiels", "Blueprints possibles"),
+            ("Pools de Blueprints multiples", "Plusieurs listes de blueprints"),
+            ("Nom(s) de debug :", "Nom(s) technique(s) :")]
 LIBELLES += [(f"Awarded from {en} level variants", f"Obtenu aux variantes de niveau {fr}") for en, fr in RANGS.items()]
 
 
@@ -82,6 +93,99 @@ def prepare(canal):
 
 def dossier_jeu(canal):
     return os.path.join(JEU, canal, "data", "Localization", "french_(france)")
+
+
+# --- Version du jeu -------------------------------------------------------------
+# build_manifest.id change a chaque patch. On retient celui du jeu au moment ou la traduction
+# a ete telechargee : s'il change ensuite, Scan SC previent qu'il faut la mettre a jour.
+FICHIER_BUILD = "build_base.json"
+
+
+def build_jeu(canal="LIVE"):
+    try:
+        with open(os.path.join(JEU, canal, "build_manifest.id"), encoding="utf-8") as f:
+            d = json.load(f)["Data"]
+        return {"change": str(d.get("RequestedP4ChangeNum", "")), "version": d.get("Version", ""),
+                "branche": d.get("Branch", "")}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def version_majeure(texte):
+    """« sc-alpha-4.10.0 » ou « 4.10.3-LIVE.123 » -> « 4.10 »."""
+    m = re.search(r"(\d+)\.(\d+)", texte or "")
+    return f"{m.group(1)}.{m.group(2)}" if m else ""
+
+
+def lire_build_base():
+    try:
+        with open(os.path.join(DOSSIER, FICHIER_BUILD), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def noter_build_base(build):
+    if build:
+        os.makedirs(DOSSIER, exist_ok=True)
+        with open(os.path.join(DOSSIER, FICHIER_BUILD), "w", encoding="utf-8") as f:
+            json.dump(build, f)
+
+
+def alerte_version(version_catalogue=""):
+    """Texte d'alerte si le jeu a change de version depuis la derniere mise a jour, sinon None."""
+    jeu = build_jeu("LIVE")
+    if not jeu:
+        return None
+    ref = lire_build_base()
+    if ref is None:
+        if os.path.isfile(base("LIVE")):
+            noter_build_base(jeu)  # premier lancement avec cette fonction : la base actuelle sert de reference
+        return None
+    majeure = version_majeure(jeu["branche"])
+    messages = []
+    if ref.get("change") != jeu["change"]:
+        if majeure and majeure != version_majeure(ref.get("branche")):
+            messages.append(f"Nouvelle version du jeu détectée ({majeure}) : clique sur « Mettre à jour la traduction » "
+                            "une fois le pack français à jour.")
+        else:
+            messages.append(f"Patch du jeu détecté (build {jeu['change']}) : pense à cliquer sur « Mettre à jour la traduction ».")
+    catalogue = version_majeure(version_catalogue)
+    if majeure and catalogue and catalogue != majeure:
+        messages.append(f"Le catalogue des plans date de la {catalogue} : clique sur « Mettre à jour le catalogue ».")
+    if os.path.isfile(base("LIVE")) and os.path.isdir(os.path.join(JEU, "LIVE")) and \
+            not os.path.isfile(os.path.join(dossier_jeu("LIVE"), "global.ini")):
+        messages.append("La traduction n'est plus installée dans le jeu : clique sur « Marquer mes plans en jeu ».")
+    return " ".join(messages) or None
+
+
+def source_principale():
+    try:
+        with open(os.path.join(DOSSIER, FICHIER_CHOIX), encoding="utf-8") as f:
+            choix = json.load(f).get("principale")
+    except (OSError, ValueError, AttributeError):
+        choix = None
+    return choix if choix in PACKS else "fplantinet"
+
+
+def choisir_source(choix):
+    if choix not in PACKS:
+        raise ValueError(f"Source inconnue : {choix}")
+    os.makedirs(DOSSIER, exist_ok=True)
+    with open(os.path.join(DOSSIER, FICHIER_CHOIX), "w", encoding="utf-8") as f:
+        json.dump({"principale": choix}, f)
+
+
+def fusionner(principale, secours):
+    """Garde la principale et ajoute, dans l'ordre, les cles qu'elle n'a pas (avec ou sans « ,P »)."""
+    vues = {k.removesuffix(",P") for k, _ in principale}
+    out, comptes = list(principale), []
+    for lignes in secours:
+        ajout = [(k, v) for k, v in lignes if k.removesuffix(",P") not in vues]
+        vues.update(k.removesuffix(",P") for k, _ in ajout)
+        out += ajout
+        comptes.append(len(ajout))
+    return out, comptes
 
 
 def jeu_ouvert():
@@ -360,6 +464,18 @@ def variantes(t):
     return {f.strip() for f in formes if f.strip()}
 
 
+def noms_locaux(lignes, catalogue, obtenus):
+    """Noms traduits des plans obtenus, tels que ce pack les ecrit (item_Name<classe>)."""
+    index = {k.removesuffix(",P").lower(): v for k, v in lignes if k[:9].lower() == "item_name"}
+    noms = set()
+    for b in catalogue:
+        if b["k"] in obtenus and b.get("c"):
+            nom = index.get("item_name" + b["c"].lower())
+            if nom:
+                noms |= variantes(re.sub(r"<[^>]+>", "", nom))
+    return noms
+
+
 def marquer(lignes, noms_obtenus):
     valeurs = dict(lignes)
     titres = {}
@@ -403,6 +519,7 @@ class Traduction:
         self.verrou = threading.Lock()
         self.etat = {"en_cours": False, "texte": "", "erreur": "", "attente": [], "fait": "", "pct": None}
         self.dernier = None
+        self.notes_packs = ""
         self.reprendre_bases()
 
     def reprendre_bases(self):
@@ -416,7 +533,9 @@ class Traduction:
         bases = {c: os.path.isfile(base(c)) for c in CANAUX}
         dates = {c: datetime.fromtimestamp(os.path.getmtime(base(c))).strftime("%d/%m %H:%M")
                  for c in CANAUX if bases[c]}
-        return {**self.etat, "bases": bases, "dates": dates}
+        alerte = alerte_version((self.app.catalog or {}).get("version", ""))
+        return {**self.etat, "bases": bases, "dates": dates, "alerte": alerte, "source": source_principale(),
+                "sources": {k: v[0] for k, v in PACKS.items()}}
 
     def noms_obtenus(self, progres):
         """Meme regle que l'onglet Plans : journal, plans de depart, SCMDB, puis coches manuelles."""
@@ -447,7 +566,7 @@ class Traduction:
                 lignes, routes = ajouter_itineraires(lignes)
                 lignes, reps = ajouter_reputation(lignes, charger_reputation(), charger_titres_anglais())
                 lignes, ajouts = completer_listes(lignes, self.app.catalog, charger_titres_anglais())
-                lignes, stats = marquer(lignes, noms)
+                lignes, stats = marquer(lignes, noms | noms_locaux(lignes, self.app.catalog.get("blueprints", []), obtenus))
                 stats["ajouts"] = ajouts
                 stats["routes"] = routes
                 stats["reps"] = reps
@@ -493,6 +612,8 @@ class Traduction:
                         self.mettre_a_jour_packs()
                     self.etat.update(texte="Marquage des plans obtenus", pct=80 if telecharger_packs else 20)
                     self.appliquer(self.app.refresh(), forcer=True)
+                    if telecharger_packs and self.notes_packs:
+                        self.etat["fait"] = " · ".join(x for x in (self.etat.get("fait"), self.notes_packs) if x)
                     self.etat["pct"] = 100
                 except Exception as exc:
                     self.etat["erreur"] = str(exc)
@@ -503,40 +624,61 @@ class Traduction:
         threading.Thread(target=tache, daemon=True).start()
 
     def mettre_a_jour_packs(self):
-        # LIVE : pack enrichi (grades, réputation, blueprints), libellés traduits.
-        self.etat["texte"] = "Téléchargement de la traduction LIVE"
-        live = telecharger(SOURCES["LIVE"], lambda f: self.etat.update(pct=round(50 * f, 1)))
-        # Titres anglais du jeu, pour relier les contrats [BP]* au catalogue. Facultatif.
-        self.etat.update(texte="Téléchargement des titres anglais", pct=50)
+        # LIVE : source principale, completee par l'autre pack puis par l'anglais.
+        notes = []
+        principale = source_principale()
+        autre = next(k for k in PACKS if k != principale)
+        nom, url = PACKS[principale]
+        self.etat["texte"] = f"Téléchargement de la traduction {nom}"
+        try:
+            live = telecharger(url, lambda f: self.etat.update(pct=round(25 * f, 1)))
+        except Exception as exc:
+            # Source principale injoignable : l'autre prend sa place.
+            notes.append(f"{nom} injoignable ({exc}), {PACKS[autre][0]} utilisé à la place")
+            principale, autre = autre, principale
+            nom = PACKS[principale][0]
+            live = telecharger(PACKS[principale][1], lambda f: self.etat.update(pct=round(25 * f, 1)))
+        self.etat.update(texte=f"Téléchargement de la traduction {PACKS[autre][0]}", pct=25)
+        try:
+            second = telecharger(PACKS[autre][1], lambda f: self.etat.update(pct=round(25 + 25 * f, 1)))
+        except Exception as exc:
+            second = []
+            notes.append(f"{PACKS[autre][0]} non téléchargé : {exc}")
+        self.etat.update(texte="Téléchargement des textes anglais", pct=50)
+        anglais = []
         try:
             anglais = telecharger(SOURCE_ANGLAIS, lambda f: self.etat.update(pct=round(50 + 10 * f, 1)))
             os.makedirs(DOSSIER, exist_ok=True)
             with open(os.path.join(DOSSIER, FICHIER_TITRES), "w", encoding="utf-8") as f:
                 json.dump(titres_anglais_depuis(anglais), f, ensure_ascii=False)
         except Exception as exc:
-            self.etat["fait"] = f"Titres anglais non mis à jour : {exc}"
+            notes.append(f"textes anglais non mis à jour : {exc}")
+        live, (depuis_autre, en_anglais) = fusionner(live, [second, anglais])
+        notes.insert(0, f"Source : {nom}, + {depuis_autre} textes de {PACKS[autre][0]}, + {en_anglais} en anglais")
         try:
             self.etat["texte"] = "Téléchargement de la réputation des missions"
             missions = plans.api_pages("missions", lambda p, n: self.etat.update(pct=round(60 + 2 * p / n, 1)))
             with open(os.path.join(DOSSIER, FICHIER_REPUTATION), "w", encoding="utf-8") as f:
                 json.dump(reputation_depuis(missions), f, ensure_ascii=False, separators=(",", ":"))
         except Exception as exc:
-            self.etat["fait"] = f"Réputation des missions non mise à jour : {exc}"
+            notes.append(f"réputation des missions non mise à jour : {exc}")
+        self.notes_packs = " · ".join(notes)
+        noter_build_base(build_jeu("LIVE"))
         self.etat.update(texte="Traduction des libellés", pct=62)
         live = traduire_libelles(live)
         self.etat["pct"] = 66
         ecrire_ini(base("LIVE"), live)
         self.etat["pct"] = 70
-        # PTU : on garde la base actuelle et on ajoute les textes qu'elle n'a pas encore.
         if "PTU" in CANAUX and (os.path.isdir(dossier_jeu("PTU")) or os.path.isdir(os.path.join(JEU, "PTU"))):
-            self.etat["texte"] = "Téléchargement de la traduction PTU"
-            ptu = telecharger(SOURCES["PTU"], lambda f: self.etat.update(pct=round(70 + 8 * f, 1)))
-            actuel = lire_ini(base("PTU")) if os.path.isfile(base("PTU")) else []
-            # Une meme cle peut porter ou non le suffixe ",P" selon le build.
-            connus = {k.removesuffix(",P") for k, _ in actuel}
-            enrichi = dict(live)
-            ajouts = [(k, enrichi.get(k, v)) for k, v in ptu if k.removesuffix(",P") not in connus]
-            self.etat["fait"] = f"PTU : {len(ajouts)} textes ajoutés"
-            ecrire_ini(base("PTU"), actuel + ajouts)
+            # Le PTU a souvent une version d'avance : on part du pack PTU de 404-VerseTrad,
+            # complete par la traduction du LIVE pour ce qui lui manquerait.
+            self.etat["texte"] = "Téléchargement de la traduction PTU (404-VerseTrad)"
+            try:
+                ptu = telecharger(SOURCES["PTU"], lambda f: self.etat.update(pct=round(70 + 8 * f, 1)))
+                ptu, (complement,) = fusionner(traduire_libelles(ptu), [live])
+                ecrire_ini(base("PTU"), ptu)
+                self.notes_packs += f" · PTU : 404-VerseTrad, + {complement} textes du LIVE"
+            except Exception as exc:
+                self.notes_packs += f" · PTU non mis à jour : {exc}"
             os.makedirs(dossier_jeu("PTU"), exist_ok=True)
         self.dernier = None

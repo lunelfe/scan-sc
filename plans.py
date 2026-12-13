@@ -460,6 +460,9 @@ def build_catalog(progress=lambda text, pct=None: None):
     out_missions, out_blueprints, used_factions = {}, [], {}
     hidden = 0
     for bp in blueprints:
+        # Un plan sans objet produit n'a pas de nom : le journal ne pourra jamais le citer.
+        if not (bp.get("output_name") or bp.get("output_class")):
+            continue
         kept = []
         for unlock in unlocks.get(bp["uuid"], []):
             debug = unlock.get("debug_name") or unlock.get("title")
@@ -699,8 +702,15 @@ class App:
         threading.Thread(target=worker, daemon=True).start()
 
 
-# Adresses GET qu'une autre page (widget iCUE) peut lire. Rien d'autre n'est ouvert.
-LECTURE_AUTRES_PAGES = ("/api/telemetrie/etat",)
+# Adresses GET qu'une autre page (widget iCUE) peut lire. Rien d'autre n'est ouvert :
+# l'etat de la telemetrie, et les modeles 3D (personnage, vaisseaux) qu'elle annonce.
+LECTURE_AUTRES_PAGES = ("/api/telemetrie/etat", "/api/telemetrie/corps", "/corps.webp")
+LECTURE_AUTRES_PREFIXES = ("/api/telemetrie/modele/",)
+
+
+def lisible_ailleurs(chemin):
+    chemin = chemin.split("?", 1)[0]
+    return chemin in LECTURE_AUTRES_PAGES or chemin.startswith(LECTURE_AUTRES_PREFIXES)
 
 
 def make_handler(app, routes=None):
@@ -722,7 +732,7 @@ def make_handler(app, routes=None):
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
-            if self.command == "GET" and self.path in LECTURE_AUTRES_PAGES:
+            if self.command == "GET" and lisible_ailleurs(self.path):
                 # Lecture seule par une autre page, le widget iCUE de telemetrie par exemple.
                 self.send_header("Access-Control-Allow-Origin", "*")
             self.send_header("Cache-Control", "no-store")
