@@ -132,7 +132,9 @@ begin
     'Vide ce champ pour partir de zéro.',
     False, '');
   PageDonnees.Add('Dossier « data » ou dossier de Scan SC :');
-  PageDonnees.Values[0] := ChercherDonnees();
+  { Mise a jour : les donnees sont deja installees, inutile de fouiller le PC. }
+  if not DonneesDejaInstallees() then
+    PageDonnees.Values[0] := ChercherDonnees();
 end;
 
 function PasserPageDonnees(PageID: Integer): Boolean;

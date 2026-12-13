@@ -21,6 +21,18 @@ Depuis les sources : `python -m pip install numpy pillow edge-tts pywebview grpc
 
 Pour reconstruire le `.exe` après une modification : `build_exe.bat`.
 
+## Mises à jour
+
+L'application installée regarde la dernière Release de [github.com/lunelfe/scan-sc](https://github.com/lunelfe/scan-sc/releases) au démarrage, puis toutes les 6 heures. Si une version plus récente existe, elle télécharge son installateur en arrière-plan et vérifie sa taille et son empreinte SHA-256 données par GitHub. Un bandeau propose alors « Redémarrer et mettre à jour » ; sinon, la mise à jour s'installe à la fermeture de l'app. Rien n'est envoyé à GitHub à part la demande de la dernière version. Une copie portable ou les sources affichent seulement un lien vers la page de téléchargement.
+
+Pour publier une version :
+
+1. Change `VERSION` dans `version.py`.
+2. Lance `build_installer.bat` (il reconstruit le `.exe`, puis l'installateur avec cette version).
+3. Publie l'installateur dans une Release dont le tag est `v` suivi de la version, avec un nom de fichier qui commence par `Installateur` :
+
+       gh release create v1.3.0 "Installateur Scan SC.exe" --title "Scan SC 1.3.0"
+
 ## Onglets
 
 - **Scan** : démarrage, journal des annonces et analyse d'une image enregistrée.
@@ -70,3 +82,4 @@ Si une annonce manque, coche « Garder les captures » : les images vont dans le
 
     python test_scan.py
     python test_plans.py
+    python test_mise_a_jour.py

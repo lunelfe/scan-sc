@@ -123,6 +123,11 @@ label.check{padding:4px 0}
 .phrase.modifiee label::after{content:" ●";color:var(--warn)}
 .phrase.coupee input{border-color:var(--lock)}
 @media (max-width:640px){.phrase{grid-template-columns:1fr}.phrase .vars{grid-column:1}}
+.banniere .version{margin-left:auto;align-self:flex-end;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.maj{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;padding:8px 20px;background:var(--panel);border-bottom:1px solid var(--sang);font-size:14px}
+.maj[hidden]{display:none}
+.maj .avance{margin:0;flex:1;min-width:180px}
+.maj .btn.principal{background:var(--sang);font-weight:600}
 @media (max-width:640px){.ligne,.ligne.sans-valeur{grid-template-columns:1fr}.ligne output{text-align:left}.banniere h1{font-size:26px}.banniere img{width:56px;height:56px}}
 </style>
 </head>
@@ -130,7 +135,14 @@ label.check{padding:4px 0}
 <header class="banniere">
   <img src="/drapeau.png" alt="">
   <div><h1>SCAN SC</h1><p>Sous le pavillon noir, à l'écoute de l'espace</p></div>
+  <span class="version" id="versionApp"></span>
 </header>
+<div class="maj" id="maj" hidden role="status">
+  <span id="majTexte"></span>
+  <div class="avance" id="avanceMaj" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Téléchargement de la mise à jour"><div class="piste"><i></i></div><span></span></div>
+  <button class="btn principal" id="majInstaller" hidden>Redémarrer et mettre à jour</button>
+  <button class="btn" id="majPage" hidden>Voir la page de téléchargement</button>
+</div>
 <div class="onglets" role="tablist" aria-label="Sections">
   <button role="tab" data-page="scan" aria-selected="true">Scan</button>
   <button role="tab" data-page="voix" aria-selected="false">Voix</button>
@@ -311,11 +323,13 @@ label.check{padding:4px 0}
       <button class="btn" id="update">Mettre à jour le catalogue</button>
       <button class="btn" id="tradMarquer" title="Marque tes plans obtenus dans les missions du jeu (LIVE et PTU)">Marquer mes plans en jeu</button>
       <button class="btn" id="tradMaj" title="Télécharge la dernière traduction FR, puis marque tes plans">Mettre à jour la traduction</button>
+      <label class="check" title="Pack principal. L'autre comble les textes qui lui manquent, puis l'anglais en dernier recours.">Traduction principale <select id="tradSource" aria-label="Traduction principale" style="width:auto"></select></label>
     </div>
   </header>
 <div class="avance" id="avanceCatalogue" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Mise à jour du catalogue"><div class="piste"><i></i></div><span></span></div>
   <div class="avance" id="avanceTrad" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Mise à jour de la traduction"><div class="piste"><i></i></div><span></span></div>
   <div class="sub" id="tradEtat" aria-live="polite" style="margin:4px 0 8px"></div>
+  <p class="note" id="tradAlerte" role="status" hidden></p>
   <div class="stats" id="stats"></div>
   <div id="notes"></div>
   <nav role="tablist">
@@ -705,7 +719,11 @@ function renderTrad(){
   if(P && P.trad) ui.trad = P.trad;
   const t = ui.trad;
   if(!t) return;
-  $("#tradMaj").disabled = $("#tradMarquer").disabled = t.en_cours;
+  $("#tradMaj").disabled = $("#tradMarquer").disabled = $("#tradSource").disabled = t.en_cours;
+  const sel = $("#tradSource");
+  if(t.sources && document.activeElement !== sel){
+    sel.innerHTML = Object.entries(t.sources).map(([k, n]) => `<option value="${esc(k)}" ${k === t.source ? "selected" : ""}>${esc(n)}</option>`).join("");
+  }
   const parts = [];
   if(t.en_cours) parts.push(esc(t.texte) + "…");
   else if(t.erreur) parts.push(`Traduction : échec, ${esc(t.erreur)}`);
@@ -714,6 +732,9 @@ function renderTrad(){
   if(!t.bases.LIVE && !t.bases.PTU) parts.push("Aucune traduction de base : clique sur « Mettre à jour la traduction ».");
   else parts.push("Base : " + Object.entries(t.dates).map(([c, d]) => `${c} du ${esc(d)}`).join(", "));
   $("#tradEtat").innerHTML = "Traduction du jeu · " + parts.join(" · ");
+  const alerte = $("#tradAlerte");
+  alerte.hidden = !t.alerte || t.en_cours;
+  alerte.textContent = t.alerte || "";
 }
 async function tradAction(chemin){
   const r = await api(chemin, {}).catch(() => null);
@@ -728,6 +749,11 @@ async function tradAction(chemin){
 }
 $("#tradMaj").addEventListener("click", () => tradAction("/api/trad/maj"));
 $("#tradMarquer").addEventListener("click", () => tradAction("/api/trad/marquer"));
+// Changer de source retelecharge et reinstalle tout de suite.
+$("#tradSource").addEventListener("change", async e => {
+  const r = await api("/api/trad/source", {source: e.target.value}).catch(() => null);
+  if(r && !r.error) tradAction("/api/trad/maj");
+});
 
 async function load(){
   // Une connexion coupee ne doit pas laisser la fenetre vide.
@@ -1103,12 +1129,42 @@ async function suivreTaches(){
   }
   if(t.trad){
     majBarre("avanceTrad", t.trad.en_cours, t.trad.pct, t.trad.texte, t.trad.erreur);
-    if(t.trad.en_cours){ ui.trad = t.trad; renderTrad(); }
+    ui.trad = t.trad; renderTrad();
   }
   if(t.prix) majBarre("avancePrix", t.prix.en_cours, t.prix.pct, t.prix.etape, t.prix.erreur);
 }
 setInterval(suivreTaches, 1000);
 suivreTaches();
+
+// --- Mise a jour depuis GitHub ----------------------------------------------
+function afficherMaj(m){
+  if(!m) return;
+  document.getElementById("versionApp").textContent = "v" + m.version;
+  const zone = document.getElementById("maj");
+  const visible = ["disponible", "telechargement", "pret"].includes(m.etat);
+  zone.hidden = !visible;
+  if(!visible) return;
+  const v = m.nouvelle;
+  const texte = {
+    disponible: m.installable ? `Scan SC ${v} est disponible. Préparation du téléchargement…` : `Scan SC ${v} est disponible.`,
+    telechargement: `Téléchargement de Scan SC ${v}…`,
+    pret: `Scan SC ${v} est prêt. Il s'installera à la fermeture de l'app, ou tout de suite :`,
+  }[m.etat];
+  document.getElementById("majTexte").textContent = texte;
+  majBarre("avanceMaj", m.etat === "telechargement", m.pct, "Téléchargement");
+  document.getElementById("avanceMaj").hidden = m.etat !== "telechargement";
+  document.getElementById("majInstaller").hidden = m.etat !== "pret";
+  document.getElementById("majPage").hidden = m.installable;
+}
+async function suivreMaj(){ afficherMaj(await api("/api/maj").catch(() => null)); }
+document.getElementById("majInstaller").addEventListener("click", async e => {
+  e.target.disabled = true;
+  e.target.textContent = "Installation…";
+  afficherMaj(await api("/api/maj/installer", {}).catch(() => null));
+});
+document.getElementById("majPage").addEventListener("click", () => api("/api/maj/page", {}));
+setInterval(suivreMaj, 2000);
+suivreMaj();
 document.querySelector(".onglets").addEventListener("click", () => setTimeout(suivrePrix, 50));
 </script>
 </body>

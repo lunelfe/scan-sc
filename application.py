@@ -20,6 +20,7 @@ from PIL import Image
 
 import chemins
 import corps_perso
+import mise_a_jour
 import modeles_vaisseaux
 import moteur
 import phrases as module_phrases
@@ -408,8 +409,9 @@ class ServiceScan:
 class Routes:
     """Adresses de la partie Scan, ajoutees au serveur des plans."""
 
-    def __init__(self, service, app_plans=None):
+    def __init__(self, service, app_plans=None, maj=None):
         self.s = service
+        self.maj = maj
         self.app = app_plans
         self.trad = traduction.Traduction(app_plans) if app_plans else None
 
@@ -424,6 +426,8 @@ class Routes:
             return self.progres()
         if self.trad and chemin == "/api/trad/etat":
             return self.trad.resume()
+        if self.maj and chemin == "/api/maj":
+            return self.maj.resume()
         if chemin == "/api/scan/etat":
             return self.s.etat()
         if chemin == "/api/taches":
@@ -455,6 +459,14 @@ class Routes:
             "/api/scan/jarvis": self.s.prereglage_jarvis,
             "/api/scan/detecter": self.s.detecter,
         }
+        if self.maj and chemin == "/api/maj/installer":
+            return self.maj.redemarrer()
+        if self.maj and chemin == "/api/maj/page":
+            self.maj.ouvrir_page()
+            return self.maj.resume()
+        if self.trad and chemin == "/api/trad/source":
+            traduction.choisir_source(corps.get("source"))
+            return self.trad.resume()
         if self.trad and chemin in ("/api/trad/maj", "/api/trad/marquer"):
             self.trad.lancer(telecharger_packs=chemin == "/api/trad/maj")
             return {**self.app.refresh(), "trad": self.trad.resume()}
@@ -580,7 +592,7 @@ def gestion_overlay(service, url, prefixe="overlay"):
     return action
 
 
-def ouvrir_fenetre(app_plans, serveur, url, service=None):
+def ouvrir_fenetre(app_plans, serveur, url, service=None, maj=None):
     import webview
 
     class Pont:
@@ -591,6 +603,8 @@ def ouvrir_fenetre(app_plans, serveur, url, service=None):
             return bool(choisi)
 
     fenetre = webview.create_window("Scan SC", url, js_api=Pont(), width=1180, height=860, min_size=(560, 520), background_color="#07070f")
+    if maj:
+        maj.quitter = fenetre.destroy  # « Redemarrer et mettre a jour » ferme l'app
     if service:
         service.fenetre_overlay = gestion_overlay(service, url, "overlay")
         service.fenetre_tel = gestion_overlay(service, url, "tel_overlay")
@@ -629,14 +643,16 @@ def main():
     service = ServiceScan(args.muet)
     app_plans = plans.App(args.dir, bureau)
     service.dossier_jeu = lambda: app_plans.live_dir
-    serveur = plans.creer_serveur(app_plans, Routes(service, app_plans), args.port)
+    maj = mise_a_jour.MiseAJour(service.journal)
+    maj.demarrer()
+    serveur = plans.creer_serveur(app_plans, Routes(service, app_plans, maj), args.port)
     url = f"http://127.0.0.1:{serveur.server_address[1]}/"
     if not app_plans.catalog:
         app_plans.update_catalog()
     try:
         if bureau:
             threading.Thread(target=serveur.serve_forever, daemon=True).start()
-            ouvrir_fenetre(app_plans, serveur, url, service)
+            ouvrir_fenetre(app_plans, serveur, url, service, maj)
         else:
             print(f"Scan SC : {url}  (Ctrl+C pour arrêter)", flush=True)
             if args.browser:
@@ -646,6 +662,8 @@ def main():
         pass
     finally:
         service.fermer()
+        # Une mise a jour deja telechargee s'installe a la fermeture (sans relancer l'app).
+        maj.installer(relancer=False)
 
 
 if __name__ == "__main__":
