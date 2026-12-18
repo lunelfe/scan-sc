@@ -1,3 +1,4 @@
+import os
 import tempfile
 import time
 import unittest
@@ -211,6 +212,132 @@ class Schema(unittest.TestCase):
             self.assertIn("vehicle", Reponse.DESCRIPTOR.fields_by_name)
             # Deuxième appel : depuis le cache.
             t.charger_schema(exe, Path(d) / "schema.pb")
+
+
+class VersionActive(unittest.TestCase):
+    def test_game_log_le_plus_recent_et_cache_par_version(self):
+        with tempfile.TemporaryDirectory() as d:
+            for nom, age in (("LIVE", 100), ("PTU", 10)):
+                (Path(d) / nom / "Bin64").mkdir(parents=True)
+                (Path(d) / nom / "Bin64" / "StarCitizen.exe").write_bytes(b"")
+                log = Path(d) / nom / "Game.log"
+                log.write_text("", encoding="utf-8")
+                os.utime(log, (time.time() - age, time.time() - age))
+            live = Path(d) / "LIVE"
+            self.assertEqual(t.version_active(live).name, "PTU")
+            os.utime(live / "Game.log")
+            self.assertEqual(t.version_active(live).name, "LIVE")
+            cache = Path(d) / "data" / "telemetrie_schema.pb"
+            self.assertEqual(t.cache_version(cache, live, live), cache)
+            self.assertEqual(t.cache_version(cache, Path(d) / "PTU", live).name, "telemetrie_schema-PTU.pb")
+
+
+class PhraseSecrete(unittest.TestCase):
+    def test_profil_puis_user_cfg(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertIsNone(t.phrase_secrete(d))
+            profil = Path(d) / "user" / "client" / "0" / "Profiles" / "default"
+            profil.mkdir(parents=True)
+            (profil / "attributes.xml").write_text(
+                '<Attributes>\n <Attr name="GameTelemetryEnabled" value="1"/>\n'
+                ' <Attr name="GameTelemetryPassphrase" value="abc-&amp;-def"/>\n</Attributes>', encoding="utf-8")
+            self.assertEqual(t.phrase_secrete(d), "abc-&-def")
+            # Une phrase fixée dans user.cfg passe avant celle du profil.
+            (Path(d) / "user.cfg").write_text("server.game.telemetry.passphrase = choisie\n", encoding="utf-8")
+            self.assertEqual(t.phrase_secrete(d), "choisie")
+
+
+class ResumePtu(unittest.TestCase):
+    BRUT = {
+        "actor": {"state": {"locomotion": "ACTOR_LOCOMOTION_STATE_SEATED", "crew_role": "ACTOR_CREW_ROLE_PILOT",
+                            "operator_mode": "ACTOR_OPERATOR_MODE_QUANTUM_NAVIGATION", "crime_stat": 2,
+                            "player_name": "Pilote",
+                            "location": {"hierarchy": [{"id": "stanton", "display_name": "Stanton"},
+                                                       {"id": "hur", "display_name": "Hurston"}],
+                                         "jurisdiction": {"display_name": "Hurston Dynamics"},
+                                         "armistice_zone": False},
+                            "tracked_contract": {"revision": 3, "details": {
+                                "contract_id": "c1", "title": "Livraison", "giver_name": "Covalex",
+                                "current_objective": {"text": "Aller à Lorville"},
+                                "objectives_completed": 1, "objectives_total": 3, "ends_at_unix_ms": "1800000000000"}}}},
+        "vehicle": {"state": {"class_name": "AEGS_Gladius_123456789", "health": 0.8,
+                              "shields": {"level": 0.5, "faces": [1.0, 0.25]},
+                              "master_mode": {"mode": "VEHICLE_MASTER_MODE_NAVIGATION", "spooled": True},
+                              "quantum_travel": {"state": "QUANTUM_TRAVEL_STATE_TRAVELING", "spool_ratio": 1.0,
+                                                 "calibration_ratio": 1.0, "destination": {"display_name": "Lorville"},
+                                                 "eta_seconds": 42.0, "remaining_distance_m": 1.5e9}}},
+        "game": {"state": "GAME_STATE_IN_GAME", "menu_open": False, "game_mode": "PU",
+                 "debug": {"fps": 60.0, "network": {"ping_ms": 35.0}, "server": {"fps": 30.0}, "shard_name": "EU-1"}},
+    }
+
+    def test_champs_ptu(self):
+        r = t.resumer(self.BRUT)
+        p, v, j = r["perso"], r["vaisseau"], r["jeu"]
+        self.assertEqual(p["operateur"], "quantum_navigation")
+        self.assertEqual(p["lieu"], ["Stanton", "Hurston"])
+        self.assertEqual(p["juridiction"], "Hurston Dynamics")
+        self.assertIs(p["armistice"], False)
+        self.assertEqual(p["contrat"]["titre"], "Livraison")
+        self.assertEqual(p["contrat"]["fin_ms"], 1800000000000)
+        self.assertEqual(p["crimestat"], 2)
+        self.assertAlmostEqual(v["coque"], 80)
+        self.assertEqual(v["bouclier"], {"niveau": 50, "faces": [100, 25]})
+        self.assertEqual(v["mode"], "navigation")
+        self.assertEqual(v["qt"]["etat"], "traveling")
+        self.assertEqual(v["qt"]["destination"], "Lorville")
+        self.assertEqual((j["fps"], j["ping"], j["serveur_fps"], j["shard"]), (60.0, 35.0, 30.0, "EU-1"))
+
+    def test_live_sans_champs_ptu(self):
+        r = t.resumer({"actor": {"state": {"locomotion": "ACTOR_LOCOMOTION_STATE_SEATED"}},
+                       "vehicle": {"state": {"class_name": "GLSN_Shiv"}}})
+        self.assertIsNone(r["jeu"])
+        for cle in ("operateur", "lieu", "juridiction", "armistice", "contrat", "crimestat"):
+            self.assertIsNone(r["perso"][cle], cle)
+        for cle in ("coque", "bouclier", "mode", "qt"):
+            self.assertIsNone(r["vaisseau"][cle], cle)
+
+    def test_annonces_ptu(self):
+        a = t.Alertes()
+        base = {"nom": "AEGS_Gladius", "moteurs": True, "boucliers": True, "voyants": {}}
+        a.verifier({"perso": {"crimestat": 0, "armistice": True},
+                    "vaisseau": {**base, "bouclier": {"niveau": 80}, "qt": {"etat": "traveling", "destination": "Lorville"}}})
+        dites = a.verifier({"perso": {"crimestat": 1, "armistice": False},
+                            "vaisseau": {**base, "bouclier": {"niveau": 20}, "qt": {"etat": "idle"}}})
+        self.assertEqual(dites, ["Boucliers à 20 pour cent.", "CrimeStat 1.", "Sortie de la zone d'armistice.",
+                                 "Arrivée : Lorville."])
+        self.assertEqual(a.verifier({"perso": {"crimestat": 1, "armistice": False},
+                                     "vaisseau": {**base, "bouclier": {"niveau": 15}, "qt": {"etat": "idle"}}}), [])
+
+
+@unittest.skipUnless(t.grpc and Path(r"C:\Program Files\Roberts Space Industries\StarCitizen\PTU\Bin64\StarCitizen.exe").exists(),
+                     "PTU ou grpc absent")
+class SchemaPtu(unittest.TestCase):
+    def test_message_ptu_decode(self):
+        """Encode un vrai message avec le schéma du PTU puis le passe dans resumer."""
+        from google.protobuf import json_format
+        exe = Path(r"C:\Program Files\Roberts Space Industries\StarCitizen\PTU\Bin64\StarCitizen.exe")
+        with tempfile.TemporaryDirectory() as d:
+            _, Reponse = t.charger_schema(exe, Path(d) / "schema.pb")
+        if "game" not in Reponse.DESCRIPTOR.fields_by_name:
+            self.skipTest("ce PTU n'a pas encore le cadre game")
+        msg = Reponse()
+        msg.vehicle.state.class_name = "AEGS_Gladius"
+        msg.vehicle.state.shields.level = 0.5
+        msg.vehicle.state.quantum_travel.state = 4  # TRAVELING
+        msg.vehicle.state.quantum_travel.destination.display_name = "Lorville"
+        msg.actor.state.locomotion = msg.actor.state.DESCRIPTOR.fields_by_name["locomotion"] \
+            .enum_type.values_by_name["ACTOR_LOCOMOTION_STATE_SEATED"].number
+        msg.actor.state.crime_stat = 3
+        msg.actor.state.location.armistice_zone = True
+        msg.game.debug.server.fps = 25
+        d = json_format.MessageToDict(Reponse.FromString(msg.SerializeToString()), preserving_proto_field_name=True,
+                                      always_print_fields_with_no_presence=True)
+        r = t.resumer(d)
+        self.assertEqual(r["vaisseau"]["bouclier"]["niveau"], 50)
+        self.assertEqual(r["vaisseau"]["qt"]["destination"], "Lorville")
+        self.assertEqual(r["perso"]["crimestat"], 3)
+        self.assertIs(r["perso"]["armistice"], True)
+        self.assertEqual(r["jeu"]["serveur_fps"], 25)
 
 
 if __name__ == "__main__":

@@ -136,6 +136,19 @@ header button:hover{color:var(--texte)}
 .recent li span:last-child{color:var(--muted);font-size:.85em;white-space:nowrap}
 .vide{color:var(--muted);text-align:center;font-size:.9em}
 .cache{display:none!important}
+/* Champs du PTU 5.0 : cartes masquees tant que le jeu ne les envoie pas (LIVE 4.10). */
+.lieu .chemin{font-size:.95em;font-weight:600;line-height:1.25;margin-top:.25em}
+.lieu .sous{display:flex;justify-content:space-between;gap:.5em;margin-top:.35em;font-size:.8em;color:var(--muted)}
+.badge{font-size:.68em;letter-spacing:.12em;font-weight:700;text-transform:uppercase;border:1px solid var(--bord);border-radius:999px;padding:.15em .6em;white-space:nowrap}
+.badge.vert{color:var(--vert);border-color:rgba(79,209,139,.5)}
+.contrat b{display:block;margin-top:.25em;font-size:.95em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.contrat .obj{font-size:.82em;color:var(--muted);margin-top:.2em}
+.faces{display:flex;gap:.25em;margin-top:.35em}
+.faces i{flex:1;height:.3em;border-radius:3px;background:var(--cyan)}
+.qt b{display:block;font-size:1.05em;margin-top:.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qt .trio{margin-top:.4em}
+.jeu{font-size:.78em;color:var(--muted);display:flex;flex-wrap:wrap;gap:.2em .8em}
+.jeu b{color:var(--texte);font-weight:700}
 </style>
 </head>
 <body>
@@ -144,6 +157,7 @@ header button:hover{color:var(--texte)}
     <div class="logo" id="logo">SC</div>
     <div class="titre"><h1 id="nom">Télémétrie</h1><p id="fabricant">Scan SC</p></div>
     <span class="pastille alerte cache" id="nbAlertes"></span>
+    <span class="pastille cache" id="mode"></span>
     <span class="pastille cache" id="role"></span>
     <span class="pastille live attente" id="live"><i></i><span>Attente</span></span>
     <button id="fermer" title="Fermer l'overlay">×</button>
@@ -171,6 +185,17 @@ header button:hover{color:var(--texte)}
       </div>
       <div class="carte ligne"><span class="cap">Portefeuille</span><span><span class="num" id="uec">—</span> <span class="cap">aUEC</span></span></div>
       <div class="carte ligne"><span class="cap">Extérieur</span><span id="exterieur" class="num">—</span></div>
+      <div class="carte lieu cache" id="lieu">
+        <div class="ligne"><span class="cap">Position</span><span class="badge cache" id="armistice"></span></div>
+        <div class="chemin" id="chemin">—</div>
+        <div class="sous"><span id="juridiction"></span><span id="crimestat"></span></div>
+      </div>
+      <div class="carte contrat cache" id="contrat">
+        <div class="ligne"><span class="cap">Contrat suivi</span><span class="cap" id="contratFin"></span></div>
+        <b id="contratTitre"></b>
+        <div class="obj" id="contratObj"></div>
+        <div class="barre"><i id="contratBarre"></i></div>
+      </div>
     </section>
 
     <!-- Vaisseau -->
@@ -189,6 +214,10 @@ header button:hover{color:var(--texte)}
         <div class="tuile hd" id="tLum"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></span><div><span class="cap">Lumières</span><b>—</b></div></div>
         <div class="tuile bg" id="tPorte"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 21V3h14v18M3 21h18M15 12h.01"/></svg></span><div><span class="cap">Portes</span><b>—</b><small></small></div></div>
         <div class="tuile bd" id="tBoost"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span><div><span class="cap">Boost</span><b>—</b><small></small></div></div>
+      </div>
+      <div class="carte duo cache" id="protection">
+        <div class="mesure" id="mBouclier"><div class="cap">Boucliers</div><div class="val num">—</div><div class="barre"><i></i></div><div class="faces" id="faces"></div></div>
+        <div class="mesure" id="mCoque"><div class="cap">Coque</div><div class="val num">—</div><div class="barre"><i></i></div></div>
       </div>
       <div class="carte systemes" id="systemes"></div>
       <div class="carte voyants" id="voyants"></div>
@@ -210,12 +239,23 @@ header button:hover{color:var(--texte)}
         <div class="ligne mesure" id="cH2"><span class="cap">H₂</span><span class="barre"><i></i></span><span class="num val">—</span></div>
         <div class="ligne mesure" id="cQt"><span class="cap">Quantum</span><span class="barre"><i></i></span><span class="num val">—</span></div>
       </div>
+      <div class="carte qt cache" id="qt">
+        <div class="ligne"><span class="cap">Saut quantique</span><span class="etiq" id="qtEtat"></span></div>
+        <b id="qtDest">—</b>
+        <div class="barre"><i id="qtBarre"></i></div>
+        <div class="trio">
+          <div><div class="cap">Arrivée</div><div class="val num" id="qtEta">—</div></div>
+          <div><div class="cap">Distance</div><div class="val num" id="qtDist">—</div></div>
+          <div><div class="cap">Calib.</div><div class="val num" id="qtCal">—</div></div>
+        </div>
+      </div>
       <div class="carte armes" id="armes">
         <div class="ligne"><span class="cap">Armes</span><span class="cap" id="cardans"></span></div>
         <div id="listeArmes"></div>
         <div class="cm"><div><span class="cap">Leurres</span><span class="num" id="leurres">—</span></div><div><span class="cap">Bruit</span><span class="num" id="bruit">—</span></div></div>
       </div>
       <div class="carte recent"><span class="cap">Récent</span><ol id="recent"></ol></div>
+      <div class="carte jeu cache" id="jeu"></div>
     </section>
   </div>
 </div>
@@ -259,7 +299,8 @@ function suivreChangements(t){
   const maintenant = {
     vaisseau: v ? (v.fiche && v.fiche.nom) || v.nom : null,
     train: v && v.train, lum: v && v.lumieres, porte: v && v.porte, boost: v && v.boost_actif,
-    deplacement: p.deplacement,
+    deplacement: p.deplacement, crimestat: p.crimestat, armistice: p.armistice,
+    qt: v && v.qt ? v.qt.etat : null, dest: v && v.qt ? v.qt.destination : null,
     sys: v ? Object.fromEntries(SYSTEMES.map(([k]) => [k, !!(v.alimentation || {})[k]])) : {},
     voy: v ? Object.fromEntries(VOYANTS.map(k => [k, ((v.voyants || {})[k] || "")])) : {},
   };
@@ -268,6 +309,10 @@ function suivreChangements(t){
   if(!a) return;
   if(maintenant.vaisseau !== a.vaisseau) noter(maintenant.vaisseau ? `À bord : <b>${esc(maintenant.vaisseau.replaceAll("_", " "))}</b>` : "Débarqué");
   if(maintenant.deplacement !== a.deplacement && maintenant.deplacement) noter(`Déplacement : <b>${esc({on_foot:"à pied", eva:"EVA", seated:"assis"}[maintenant.deplacement] || maintenant.deplacement)}</b>`);
+  if(maintenant.crimestat > (a.crimestat ?? Infinity)) noter(`<b style="color:var(--rouge)">CrimeStat ${maintenant.crimestat}</b>`);
+  if(maintenant.armistice != null && a.armistice != null && maintenant.armistice !== a.armistice) noter(maintenant.armistice ? "Entrée en <b>zone d'armistice</b>" : "Sortie de <b>zone d'armistice</b>");
+  if(maintenant.qt === "traveling" && a.qt !== "traveling") noter(`Saut quantique vers <b>${esc(maintenant.dest || "?")}</b>`);
+  if(a.qt === "traveling" && maintenant.qt && maintenant.qt !== "traveling") noter(`Arrivée : <b>${esc(a.dest || "destination")}</b>`);
   if(!v || !a.vaisseau) return;
   if(maintenant.train !== a.train && maintenant.train) noter(`Train <b>${esc(ETAT_DEPLOIEMENT[maintenant.train] || maintenant.train)}</b>`);
   if(maintenant.lum !== a.lum) noter(`Lumières <b>${maintenant.lum ? "allumées" : "éteintes"}</b>`);
@@ -418,6 +463,85 @@ function vaisseau(v){
   $("#bruit").textContent = n((v.contre_mesures || {}).noise);
 }
 
+// --- Champs du PTU 5.0 (masques quand le jeu ne les envoie pas) ---
+const OPERATEUR = {inactive:"", flight:"Vol", combat:"Combat", turret:"Tourelle", missile:"Missiles", scanning:"Scan", mining:"Minage", quantum_navigation:"Navigation QT", refuel:"Ravitaillement", salvage:"Récupération"};
+const MODE = {navigation:"NAV", scm:"SCM", stealth:"Furtif"};
+const ETAT_QT = {off:"Éteint", idle:"Prêt", aligning:"Alignement", traveling:"En saut", cooldown:"Refroidissement"};
+function duree(s){
+  if(s == null) return "—";
+  s = Math.max(0, Math.round(s));
+  return s >= 3600 ? `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, "0")}` : s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}` : `${s} s`;
+}
+function distance(m){
+  if(m == null) return "—";
+  return m >= 1e9 ? `${n(m / 1e9, 1)} Gm` : m >= 1e6 ? `${n(m / 1e6, 1)} Mm` : m >= 1000 ? `${n(m / 1000, 1)} km` : `${n(m)} m`;
+}
+function nouveautesPerso(p){
+  const lieu = !!(p && (p.lieu || p.juridiction || p.armistice != null || p.crimestat));
+  montrer($("#lieu"), lieu);
+  if(lieu){
+    // Sur LIVE (Game.log), pas de lieu exact : seulement la juridiction et l'armistice.
+    $("#chemin").textContent = (p.lieu || []).join(" › ");
+    montrer($("#chemin"), !!p.lieu);
+    $("#juridiction").textContent = p.juridiction ? `Juridiction : ${p.juridiction}` : "";
+    $("#crimestat").innerHTML = p.crimestat ? `<span style="color:var(--rouge);font-weight:700">CrimeStat ${p.crimestat}</span>` : "";
+    const a = $("#armistice");
+    a.textContent = p.armistice ? "Armistice" : "Hors armistice";
+    a.className = "badge " + (p.armistice ? "vert" : "");
+    montrer(a, p.armistice != null);
+  }
+  const c = p && p.contrat;
+  montrer($("#contrat"), !!c);
+  if(c){
+    $("#contratTitre").textContent = c.titre || "Contrat";
+    $("#contratTitre").title = c.donneur ? `Donneur : ${c.donneur}` : "";
+    $("#contratObj").textContent = (c.objectif || "") + (c.total ? ` (${c.faits || 0}/${c.total})` : "");
+    $("#contratBarre").style.width = c.total ? `${100 * (c.faits || 0) / c.total}%` : "0%";
+    $("#contratFin").textContent = c.fin_ms ? `Reste ${duree((c.fin_ms - Date.now()) / 1000)}` : "";
+  }
+}
+function nouveautesVaisseau(v){
+  const prot = !!(v && (v.bouclier || v.coque != null));
+  montrer($("#protection"), prot);
+  if(prot){
+    const b = (v.bouclier || {}).niveau;
+    mesure("#mBouclier", b, pourcent(b), v.boucliers ? 25 : null);
+    $("#faces").innerHTML = ((v.bouclier || {}).faces || []).map(f => `<i style="opacity:${0.2 + 0.8 * Math.max(0, Math.min(100, f ?? 0)) / 100}" title="${n(f)} %"></i>`).join("");
+    mesure("#mCoque", v.coque, pourcent(v.coque), 30);
+  }
+  const mode = v && v.mode ? (MODE[v.mode] || v.mode) + (v.mode_pret === false ? " …" : "") : "";
+  $("#mode").textContent = mode;
+  montrer($("#mode"), !!mode);
+  const q = v && v.qt;
+  montrer($("#qt"), !!q);
+  if(q){
+    $("#qtEtat").textContent = ETAT_QT[q.etat] || q.etat || "";
+    $("#qtEtat").classList.toggle("non", !q.etat || q.etat === "off");
+    $("#qtDest").textContent = q.destination || "Pas de destination";
+    $("#qtBarre").style.width = `${Math.max(0, Math.min(100, q.etat === "traveling" ? 100 : q.spool ?? 0))}%`;
+    $("#qtEta").textContent = duree(q.eta);
+    $("#qtDist").textContent = distance(q.distance);
+    $("#qtCal").textContent = q.calibration == null ? "—" : `${Math.round(q.calibration)} %`;
+  }
+}
+function infosJeu(j, version){
+  const part = [];
+  if(j){
+    if(version && version !== "LIVE") part.push(`<b>${esc(version)}</b>`);
+    const etat = {front_end:"Menu principal", loading:"Chargement…"}[j.etat];
+    if(etat) part.push(`<b style="color:var(--ambre)">${etat}</b>`);
+    if(j.fps) part.push(`FPS <b>${n(j.fps)}</b>`);
+    if(j.ping) part.push(`Ping <b>${n(j.ping)} ms</b>`);
+    if(j.perte) part.push(`Perte <b>${n(j.perte, 1)} %</b>`);
+    if(j.serveur_fps) part.push(`Serveur <b>${n(j.serveur_fps)} fps</b>`);
+    if(j.vram) part.push(`VRAM <b>${n(j.vram / 1024, 1)}${j.vram_budget ? "/" + n(j.vram_budget / 1024, 1) : ""} Go</b>`);
+    if(j.shard) part.push(`<span title="Shard">${esc(j.shard)}</span>`);
+    if(j.menu) part.push("Menu ouvert");
+  }
+  $("#jeu").innerHTML = part.map(x => `<span>${x}</span>`).join("");
+  montrer($("#jeu"), part.length > 0);
+}
+
 function aPied(p){
   $("#nom").textContent = "Télémétrie";
   // Assis dans un engin qui n'envoie pas de donnees vehicule (ATLS…) : le nom du siege
@@ -439,7 +563,9 @@ async function suivre(){
   $("#live span").textContent = !t.disponible ? "grpcio manquant" : t.connecte ? "Live" : "Attente";
   $("#live").title = t.connecte ? `${n(t.debit)} messages/s` : t.message;
   const p = t.connecte ? t.perso : null, v = t.connecte ? t.vaisseau : null;
-  const role = p && p.role && p.role !== "unspecified" ? {pilot:"Pilote", gunner:"Tireur", crew:"Équipage"}[p.role] || p.role : null;
+  const roleBase = p && p.role && p.role !== "unspecified" ? {pilot:"Pilote", gunner:"Tireur", crew:"Équipage"}[p.role] || p.role : null;
+  const op = p && p.operateur ? OPERATEUR[p.operateur] ?? p.operateur : "";
+  const role = [roleBase, op].filter(Boolean).join(" · ") || null;
   $("#role").textContent = role || "";
   montrer($("#role"), !!role);
 
@@ -450,6 +576,9 @@ async function suivre(){
   montrer($("#armes"), r.tel_overlay_armes !== false && !!v);
   if(p) perso(p);
   if(v) vaisseau(v); else aPied(p);
+  nouveautesPerso(r.tel_overlay_perso !== false ? p : null);
+  nouveautesVaisseau(r.tel_overlay_vaisseau !== false ? v : null);
+  infosJeu(t.connecte ? t.jeu : null, t.version);
   // Sans vaisseau, le centre et la colonne de vol n'ont rien a montrer.
   for(const id of ["#tTrain", "#tLum", "#tPorte", "#tBoost", "#systemes", "#voyants"]) montrer($(id), !!v);
   if(!v){

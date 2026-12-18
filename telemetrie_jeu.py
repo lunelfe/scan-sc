@@ -5,6 +5,7 @@ Le schéma protobuf n'est pas publié : il est extrait de StarCitizen.exe (fichi
 le disque, jamais la mémoire du jeu) et gardé en cache jusqu'au patch suivant.
 Rien n'est envoyé au jeu : le flux est en lecture seule.
 """
+import html
 import json
 import mmap
 import os
@@ -13,6 +14,7 @@ import threading
 import time
 from pathlib import Path
 
+import journal_jeu
 import phrases as modeles_phrases
 
 try:
@@ -141,6 +143,66 @@ def charger_schema(exe, cache):
     return classe("TelemetryStreamRequest"), classe("TelemetryStreamResponse")
 
 
+def version_active(dossier_live):
+    """Dossier de la version du jeu en cours (LIVE, PTU, EPTU…).
+
+    Le jeu écrit sans cesse dans son Game.log : la version qui tourne est celle dont le
+    Game.log est le plus récent. Chaque version a son propre schéma (le PTU en a plus).
+    """
+    live = Path(dossier_live or "")
+    candidats = [live]
+    try:
+        candidats += [d for d in live.parent.iterdir()
+                      if d.is_dir() and d != live and (d / "Bin64" / "StarCitizen.exe").exists()]
+    except OSError:
+        pass
+
+    def recent(d):
+        # Le jeu recrée Game.log à chaque lancement ; sa date de modification peut tarder
+        # tant que le fichier reste ouvert : on prend aussi sa date de création.
+        try:
+            st = os.stat(d / "Game.log")
+        except OSError:
+            return -1
+        return max(st.st_mtime, getattr(st, "st_birthtime", 0))
+    return max(candidats, key=recent)
+
+
+def cache_version(cache, dossier, dossier_live):
+    """Fichier de cache du schéma : celui d'origine pour LIVE, suffixé pour les autres."""
+    cache = Path(cache)
+    if Path(dossier) == Path(dossier_live or ""):
+        return cache
+    return cache.with_name(f"{cache.stem}-{Path(dossier).name}{cache.suffix}")
+
+
+def phrase_secrete(dossier):
+    """Phrase secrète de la télémétrie (PTU 5.0) : le client l'envoie en
+    « authorization: Bearer <phrase> ». Elle vient de user.cfg
+    (server.game.telemetry.passphrase) ou, sinon, du profil où le jeu enregistre celle
+    qu'il génère (attribut GameTelemetryPassphrase de attributes.xml). None si aucune.
+    Elle n'est jamais écrite dans le journal."""
+    dossier = Path(dossier or "")
+    try:
+        for ligne in (dossier / "user.cfg").read_text(encoding="utf-8", errors="replace").splitlines():
+            cle, _, valeur = ligne.partition("=")
+            if cle.strip().lower() == "server.game.telemetry.passphrase" and valeur.strip():
+                return valeur.strip()
+    except OSError:
+        pass
+    profils = sorted(dossier.glob("user/client/*/Profiles/*/attributes.xml"),
+                     key=lambda f: f.stat().st_mtime, reverse=True)
+    for f in profils:
+        try:
+            m = re.search(r'<Attr\s+name="GameTelemetryPassphrase"\s+value="([^"]*)"',
+                          f.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        if m and m[1].strip():
+            return html.unescape(m[1]).strip()
+    return None
+
+
 def cfg_active(dossier_live):
     """True / False selon user.cfg, None si le fichier n'existe pas."""
     chemin = Path(dossier_live or "") / "user.cfg"
@@ -203,10 +265,48 @@ def integrer(brut, message, vus, maintenant, delai=1.0):
             vus.pop(cle, None)
 
 
+def _enum(valeur, prefixe):
+    """Valeur d'énumération courte, None si non renseignée (…_UNSPECIFIED)."""
+    court = _court(valeur, prefixe)
+    return None if court in (None, "unspecified") else court
+
+
+def _ratio(valeur):
+    """Jauge 0–1 ou 0–100 (le format n'est pas documenté) -> pourcentage."""
+    if not isinstance(valeur, (int, float)):
+        return None
+    return 100 * valeur if valeur <= 1 else float(valeur)
+
+
+def _nom_lieu(lieu):
+    return (lieu or {}).get("display_name") or (lieu or {}).get("id") or None
+
+
+def resumer_jeu(jeu):
+    """Cadre « game » (PTU 5.0) : état du client, performances, réseau, shard."""
+    if not jeu:
+        return None
+    dbg = jeu.get("debug") or {}
+    net, srv, vram = dbg.get("network") or {}, dbg.get("server") or {}, dbg.get("vram") or {}
+    return {
+        "etat": _enum(jeu.get("state"), "GAME_STATE_"), "menu": jeu.get("menu_open"),
+        "mode": jeu.get("game_mode") or None,
+        "fps": dbg.get("fps") or None, "image_ms": dbg.get("frame_time_ms") or None,
+        "cpu_ms": dbg.get("main_thread_ms") or None, "rendu_ms": dbg.get("render_thread_ms") or None,
+        "gpu_ms": dbg.get("gpu_ms") or None,
+        "vram": vram.get("used_mb") or None, "vram_budget": vram.get("budget_mb") or None,
+        "ping": net.get("ping_ms") or None, "perte": net.get("packet_loss_percent"),
+        "entree": net.get("bits_per_second_in"), "sortie": net.get("bits_per_second_out"),
+        "serveur_fps": srv.get("fps") or None, "accrocs": srv.get("hitch_count"),
+        "shard": dbg.get("shard_name") or dbg.get("shard_id") or None,
+    }
+
+
 def resumer(brut):
     """Ce que l'interface et les annonces utilisent, en unités lisibles."""
     a, v, w = brut.get("actor") or {}, _g(brut, "vehicle", "state") or {}, brut.get("weapons") or {}
     vit, st, env = a.get("vitals") or {}, a.get("state") or {}, a.get("environment") or {}
+    lieu, contrat = st.get("location") or {}, _g(st, "tracked_contract", "details") or {}
     perso = {
         "sante": _pct(vit.get("health")), "oxygene": _pct(vit.get("oxygen")),
         "faim": _pct(vit.get("hunger")), "soif": _pct(vit.get("thirst")),
@@ -216,6 +316,18 @@ def resumer(brut):
         "uec": int(st["uec_balance"]) if str(st.get("uec_balance", "")).lstrip("-").isdigit() else None,
         "exterieur": env.get("external_temperature"), "radiation": env.get("ambient_radiation_rate"),
         "respirable": env.get("breathable_atmosphere"),
+        # Champs du PTU 5.0 (absents sur LIVE 4.10).
+        "operateur": _enum(st.get("operator_mode"), "ACTOR_OPERATOR_MODE_"),
+        "lieu": [n for n in map(_nom_lieu, lieu.get("hierarchy") or []) if n] or None,
+        "juridiction": _nom_lieu(lieu.get("jurisdiction")),
+        "armistice": lieu.get("armistice_zone") if lieu else None,
+        "contrat": {
+            "titre": contrat.get("title") or None, "donneur": contrat.get("giver_name") or None,
+            "objectif": _g(contrat, "current_objective", "text") or None,
+            "faits": contrat.get("objectives_completed"), "total": contrat.get("objectives_total"),
+            "fin_ms": int(contrat["ends_at_unix_ms"]) if str(contrat.get("ends_at_unix_ms", "0")) not in ("0", "") else None,
+        } if contrat.get("title") or contrat.get("contract_id") else None,
+        "crimestat": st.get("crime_stat"), "joueur": st.get("player_name") or None,
     } if a else None
     vaisseau = None
     if v and (st.get("locomotion") == "ACTOR_LOCOMOTION_STATE_SEATED" or not a):
@@ -261,14 +373,27 @@ def resumer(brut):
             "armes_pretes": sum(1 for x in armes if x.get("ready_to_fire")), "armes": len(armes),
             "contre_mesures": {_court(c.get("type"), "COUNTERMEASURE_TYPE_"): c.get("amount", 0)
                                for c in w.get("countermeasures") or []},
+            # Champs du PTU 5.0 (absents sur LIVE 4.10).
+            "coque": _ratio(v.get("health")) or None,  # 0 = non renseigné
+            "bouclier": {"niveau": _ratio(_g(v, "shields", "level")),
+                         "faces": [_ratio(f) for f in _g(v, "shields", "faces") or []]}
+                        if v.get("shields") else None,
+            "mode": _enum(_g(v, "master_mode", "mode"), "VEHICLE_MASTER_MODE_"),
+            "mode_pret": _g(v, "master_mode", "spooled"),
+            "qt": {"etat": _enum(qt.get("state"), "QUANTUM_TRAVEL_STATE_"),
+                   "spool": _ratio(qt.get("spool_ratio")), "calibration": _ratio(qt.get("calibration_ratio")),
+                   "destination": _nom_lieu(qt.get("destination")),
+                   "eta": qt.get("eta_seconds") or None, "distance": qt.get("remaining_distance_m") or None}
+                  if (qt := v.get("quantum_travel") or {}) else None,
         }
-    return {"perso": perso, "vaisseau": vaisseau}
+    return {"perso": perso, "vaisseau": vaisseau, "jeu": resumer_jeu(brut.get("game"))}
 
 
 # --- Annonces --------------------------------------------------------------------
 
 VOYANTS = ("hit", "misl", "shld", "pwr", "thr", "cool", "qdrv", "radr", "prox", "wpn")
-EVENEMENTS = {"GAME_EVENT_TYPE_ACTOR_DOWNED": "a_terre", "GAME_EVENT_TYPE_ACTOR_DEAD": "mort"}
+EVENEMENTS = {"GAME_EVENT_TYPE_ACTOR_DOWNED": "a_terre", "GAME_EVENT_TYPE_ACTOR_DEAD": "mort",
+              "crime": "crime_journal"}  # « crime » : notification lue dans le Game.log (LIVE)
 
 
 class Alertes:
@@ -286,6 +411,8 @@ class Alertes:
         self.dernier_voyant = {}
         self.vaisseau = None
         self.delai = delai_voyant_s
+        self.crimestat = self.armistice = None
+        self.qt_etat = self.qt_destination = None
 
     def verifier(self, resume, evenements=(), maintenant=None, textes=None):
         """Rend les phrases a dire ; textes : phrases modifiees par le joueur (onglet Phrases)."""
@@ -309,6 +436,7 @@ class Alertes:
                 phrases.append(modeles_phrases.dire(textes, f"{cle}_faible", valeur=round(val)))
             elif val >= seuil + marge:
                 self.armees[cle] = True
+        phrases += self._nouveautes_ptu(p, v, textes)
         for cle, etat in (v.get("voyants") or {}).items() if v else ():
             majeur = bool(etat and etat.startswith("major"))
             if majeur and not self.voyants.get(cle) and cle in VOYANTS \
@@ -317,6 +445,34 @@ class Alertes:
                 phrases.append(modeles_phrases.dire(textes, f"voyant_{cle}"))
             self.voyants[cle] = majeur
         return [p for p in phrases if p]
+
+    def _nouveautes_ptu(self, p, v, textes):
+        """Annonces tirées des champs du PTU 5.0 ; sans effet sur LIVE (champs absents)."""
+        phrases = []
+        # Boucliers : seulement générateurs allumés (ils lisent 0 vaisseau éteint).
+        niveau = _g(v, "bouclier", "niveau") if v and v.get("boucliers") else None
+        if niveau is not None:
+            if niveau < 25 and self.armees.get("bouclier", True):
+                self.armees["bouclier"] = False
+                phrases.append(modeles_phrases.dire(textes, "boucliers_faibles", valeur=round(niveau)))
+            elif niveau >= 35:
+                self.armees["bouclier"] = True
+        cs = p.get("crimestat")
+        if isinstance(cs, int) and self.crimestat is not None and cs > self.crimestat:
+            phrases.append(modeles_phrases.dire(textes, "crimestat", valeur=cs))
+        self.crimestat = cs if isinstance(cs, int) else self.crimestat
+        armistice = p.get("armistice")
+        if armistice is not None and self.armistice is not None and armistice != self.armistice:
+            phrases.append(modeles_phrases.dire(textes, "armistice_entree" if armistice else "armistice_sortie"))
+        if armistice is not None:
+            self.armistice = armistice
+        qt = (v or {}).get("qt") or {}
+        if self.qt_etat == "traveling" and qt.get("etat") not in (None, "traveling"):
+            phrases.append(modeles_phrases.dire(textes, "quantum_arrivee",
+                                                destination=self.qt_destination or "destination"))
+        if qt:
+            self.qt_etat, self.qt_destination = qt.get("etat"), qt.get("destination") or self.qt_destination
+        return phrases
 
 
 # --- Fiches des vaisseaux (nom, constructeur, image) ------------------------------
@@ -499,15 +655,22 @@ class Telemetrie(threading.Thread):
         self.brut, self.vus, self.messages, self.recu = {}, {}, 0, 0.0
         self.connecte, self.message = False, "Démarrage…"
         self.debit, self.alertes = 0.0, Alertes()
-        self.types = None
+        self.types = None  # (exécutable lu, (Requete, Reponse))
+        self.version = None  # LIVE, PTU… : version dont le schéma est chargé
+        self.dossier_actif = None
+        # Game.log : juridiction, armistice, contrat et crimes quand le flux ne les donne pas (LIVE).
+        self.log_jeu = journal_jeu.JournalJeu(lambda: version_active(self.dossier_live()),
+                                              actif=lambda: bool(self.lire_reglages().get("telemetrie")))
         self.canal = None
 
     def etat(self):
         with self.verrou:
             recent = self.connecte and time.time() - self.recu < 3
             return {"disponible": grpc is not None, "connecte": recent, "message": self.message,
-                    "messages": self.messages, "debit": round(self.debit, 1),
-                    "cfg": cfg_active(self.dossier_live()), **(resumer(self.brut) if recent else {"perso": None, "vaisseau": None})}
+                    "messages": self.messages, "debit": round(self.debit, 1), "version": self.version,
+                    "cfg": cfg_active(self.dossier_live()),
+                    **(journal_jeu.completer(resumer(self.brut), self.log_jeu.etat()) if recent
+                       else {"perso": None, "vaisseau": None, "jeu": None})}
 
     def _message(self, texte, journaliser=True):
         with self.verrou:
@@ -517,16 +680,22 @@ class Telemetrie(threading.Thread):
             self.journal(f"Télémétrie : {texte}")
 
     def _types(self):
-        if self.types is None:
-            dossier = self.dossier_live()
-            exe = Path(dossier or "") / "Bin64" / "StarCitizen.exe"
+        live = self.dossier_live()
+        dossier = version_active(live)
+        exe = Path(dossier) / "Bin64" / "StarCitizen.exe"
+        cle = (str(exe), *((os.stat(exe).st_size, int(os.stat(exe).st_mtime)) if exe.exists() else ()))
+        if self.types is None or self.types[0] != cle:
             if not exe.exists():
                 raise FileNotFoundError("StarCitizen.exe introuvable (dossier LIVE du jeu ?)")
-            self._message("lecture du schéma dans StarCitizen.exe…", journaliser=False)
-            self.types = charger_schema(exe, self.cache)
-        return self.types
+            self._message(f"lecture du schéma dans {dossier.name}\\StarCitizen.exe…", journaliser=False)
+            self.types = (cle, charger_schema(exe, cache_version(self.cache, dossier, live)))
+            with self.verrou:
+                self.version = dossier.name
+        self.dossier_actif = dossier
+        return self.types[1]
 
     def run(self):
+        self.log_jeu.start()
         if grpc is None:
             self._message("indisponible : installe grpcio et protobuf.")
             return
@@ -543,6 +712,11 @@ class Telemetrie(threading.Thread):
             except grpc.RpcError as e:
                 if e.code() == grpc.StatusCode.UNAVAILABLE:
                     self._message("en attente du jeu (lancé avec la télémétrie activée ?)")
+                elif e.code() == grpc.StatusCode.UNAUTHENTICATED:
+                    self._message("phrase secrète refusée ou pas encore créée : active « Game Telemetry » "
+                                  "dans les options du jeu (Scan SC la lit dans ton profil).")
+                elif e.code() == grpc.StatusCode.RESOURCE_EXHAUSTED:
+                    self._message("trop d'essais de phrase secrète, nouvel essai…")
                 else:
                     self._message(f"erreur gRPC {e.code().name}")
             except Exception as e:
@@ -558,7 +732,9 @@ class Telemetrie(threading.Thread):
         try:
             flux = self.canal.unary_stream(METHODE, request_serializer=Requete.SerializeToString,
                                            response_deserializer=Reponse.FromString)
-            appel = flux(Requete())
+            # PTU 5.0 : phrase secrète relue à chaque connexion (le joueur peut la régénérer).
+            phrase = phrase_secrete(self.dossier_actif)
+            appel = flux(Requete(), metadata=[("authorization", f"Bearer {phrase}")] if phrase else None)
             t0, n0 = time.monotonic(), 0
             for msg in appel:
                 if self.arret.is_set() or not self.lire_reglages().get("telemetrie"):
@@ -578,9 +754,10 @@ class Telemetrie(threading.Thread):
                     n0 += 1
                     if time.monotonic() - t0 >= 2:
                         self.debit, t0, n0 = n0 / (time.monotonic() - t0), time.monotonic(), 0
-                    resume = resumer(self.brut)
+                    resume = journal_jeu.completer(resumer(self.brut), self.log_jeu.etat())
                 self._message("connectée au jeu.")
                 r = self.lire_reglages()
+                evenements += self.log_jeu.evenements()
                 phrases = self.alertes.verifier(resume, evenements, textes=r.get("phrases"))
                 if phrases and r.get("telemetrie_annonces"):
                     self.annoncer(" ".join(phrases))
@@ -589,5 +766,6 @@ class Telemetrie(threading.Thread):
 
     def fermer(self):
         self.arret.set()
+        self.log_jeu.fermer()
         if self.canal:
             self.canal.close()
