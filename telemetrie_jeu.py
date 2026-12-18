@@ -272,10 +272,10 @@ def _enum(valeur, prefixe):
 
 
 def _ratio(valeur):
-    """Jauge 0–1 ou 0–100 (le format n'est pas documenté) -> pourcentage."""
+    """Ratio 0–1 du protocole (boucliers, coque, spool…) -> pourcentage ; None si absent."""
     if not isinstance(valeur, (int, float)):
         return None
-    return 100 * valeur if valeur <= 1 else float(valeur)
+    return 100 * float(valeur)
 
 
 def _nom_lieu(lieu):
@@ -374,7 +374,9 @@ def resumer(brut):
             "contre_mesures": {_court(c.get("type"), "COUNTERMEASURE_TYPE_"): c.get("amount", 0)
                                for c in w.get("countermeasures") or []},
             # Champs du PTU 5.0 (absents sur LIVE 4.10).
-            "coque": _ratio(v.get("health")) or None,  # 0 = non renseigné
+            # Champs « optional » du protocole : absents quand le jeu ne sait pas, donc un 0 reçu
+            # est une vraie valeur (coque détruite, arrivée imminente), pas « non renseigné ».
+            "coque": _ratio(v.get("health")),
             "bouclier": {"niveau": _ratio(_g(v, "shields", "level")),
                          "faces": [_ratio(f) for f in _g(v, "shields", "faces") or []]}
                         if v.get("shields") else None,
@@ -383,7 +385,7 @@ def resumer(brut):
             "qt": {"etat": _enum(qt.get("state"), "QUANTUM_TRAVEL_STATE_"),
                    "spool": _ratio(qt.get("spool_ratio")), "calibration": _ratio(qt.get("calibration_ratio")),
                    "destination": _nom_lieu(qt.get("destination")),
-                   "eta": qt.get("eta_seconds") or None, "distance": qt.get("remaining_distance_m") or None}
+                   "eta": qt.get("eta_seconds"), "distance": qt.get("remaining_distance_m")}
                   if (qt := v.get("quantum_travel") or {}) else None,
         }
     return {"perso": perso, "vaisseau": vaisseau, "jeu": resumer_jeu(brut.get("game"))}

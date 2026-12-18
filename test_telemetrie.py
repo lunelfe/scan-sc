@@ -287,6 +287,18 @@ class ResumePtu(unittest.TestCase):
         self.assertEqual(v["qt"]["destination"], "Lorville")
         self.assertEqual((j["fps"], j["ping"], j["serveur_fps"], j["shard"]), (60.0, 35.0, 30.0, "EU-1"))
 
+    def test_zero_recu_n_est_pas_absent(self):
+        brut = {"vehicle": {"state": {"class_name": "AEGS_Gladius", "health": 0.0,
+                                      "quantum_travel": {"state": "QUANTUM_TRAVEL_STATE_TRAVELING",
+                                                         "eta_seconds": 0.0, "remaining_distance_m": 0.0}}}}
+        v = t.resumer(brut)["vaisseau"]
+        self.assertEqual(v["coque"], 0)
+        self.assertEqual((v["qt"]["eta"], v["qt"]["distance"]), (0.0, 0.0))
+        sans = t.resumer({"vehicle": {"state": {"class_name": "AEGS_Gladius",
+                                                "quantum_travel": {"state": "QUANTUM_TRAVEL_STATE_IDLE"}}}})["vaisseau"]
+        self.assertIsNone(sans["coque"])
+        self.assertIsNone(sans["qt"]["eta"])
+
     def test_live_sans_champs_ptu(self):
         r = t.resumer({"actor": {"state": {"locomotion": "ACTOR_LOCOMOTION_STATE_SEATED"}},
                        "vehicle": {"state": {"class_name": "GLSN_Shiv"}}})
@@ -330,6 +342,7 @@ class SchemaPtu(unittest.TestCase):
         msg.actor.state.crime_stat = 3
         msg.actor.state.location.armistice_zone = True
         msg.game.debug.server.fps = 25
+        msg.vehicle.state.health = 0.0  # présent à 0 : coque détruite, pas « inconnue »
         d = json_format.MessageToDict(Reponse.FromString(msg.SerializeToString()), preserving_proto_field_name=True,
                                       always_print_fields_with_no_presence=True)
         r = t.resumer(d)
@@ -338,6 +351,7 @@ class SchemaPtu(unittest.TestCase):
         self.assertEqual(r["perso"]["crimestat"], 3)
         self.assertIs(r["perso"]["armistice"], True)
         self.assertEqual(r["jeu"]["serveur_fps"], 25)
+        self.assertEqual(r["vaisseau"]["coque"], 0)
 
 
 if __name__ == "__main__":

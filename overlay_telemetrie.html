@@ -143,8 +143,11 @@ header button:hover{color:var(--texte)}
 .badge.vert{color:var(--vert);border-color:rgba(79,209,139,.5)}
 .contrat b{display:block;margin-top:.25em;font-size:.95em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .contrat .obj{font-size:.82em;color:var(--muted);margin-top:.2em}
-.faces{display:flex;gap:.25em;margin-top:.35em}
-.faces i{flex:1;height:.3em;border-radius:3px;background:var(--cyan)}
+.faces{display:flex;gap:.3em;margin-top:.35em}
+.faces span{flex:1;min-width:0;text-align:center;font-size:.58em;letter-spacing:.06em;color:var(--muted);white-space:nowrap}
+.faces i{display:block;height:.45em;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;margin-bottom:.15em}
+.faces i b{display:block;height:100%;background:var(--cyan)}
+.faces .bas{color:var(--rouge)} .faces .bas i b{background:var(--rouge)}
 .qt b{display:block;font-size:1.05em;margin-top:.2em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qt .trio{margin-top:.4em}
 .jeu{font-size:.78em;color:var(--muted);display:flex;flex-wrap:wrap;gap:.2em .8em}
@@ -506,7 +509,13 @@ function nouveautesVaisseau(v){
   if(prot){
     const b = (v.bouclier || {}).niveau;
     mesure("#mBouclier", b, pourcent(b), v.boucliers ? 25 : null);
-    $("#faces").innerHTML = ((v.bouclier || {}).faces || []).map(f => `<i style="opacity:${0.2 + 0.8 * Math.max(0, Math.min(100, f ?? 0)) / 100}" title="${n(f)} %"></i>`).join("");
+    // Ordre du protocole : Avant, Arrière, Gauche, Droite ; 1 face (bulle), 2 ou 4 selon le vaisseau.
+    const faces = (v.bouclier || {}).faces || [];
+    const noms = faces.length === 1 ? ["Bulle"] : faces.length === 2 ? ["Av.", "Arr."] : ["Av.", "Arr.", "G.", "D."];
+    $("#faces").innerHTML = faces.map((f, i) => {
+      const pct = Math.max(0, Math.min(100, f ?? 0));
+      return `<span class="${pct < 25 ? "bas" : ""}" title="${esc(noms[i] || "Face " + (i + 1))} : ${n(f)} %"><i><b style="width:${pct}%"></b></i>${esc(noms[i] || i + 1)} ${n(f)}</span>`;
+    }).join("");
     mesure("#mCoque", v.coque, pourcent(v.coque), 30);
   }
   const mode = v && v.mode ? (MODE[v.mode] || v.mode) + (v.mode_pret === false ? " …" : "") : "";
