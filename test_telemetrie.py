@@ -308,6 +308,12 @@ class ResumePtu(unittest.TestCase):
         for cle in ("coque", "bouclier", "mode", "qt"):
             self.assertIsNone(r["vaisseau"][cle], cle)
 
+    def test_annonce_blessure_du_journal(self):
+        al = t.Alertes()
+        b = {"zone": "bras_g", "nom": "Bras gauche", "gravite": "modérée", "niveau": 2}
+        phrases = al.verifier(t.resumer({}), [("blessure", b)])
+        self.assertTrue(any("bras gauche" in p and "2" in p for p in phrases), phrases)
+
     def test_boucliers_qui_chargent_ne_sont_pas_une_alerte(self):
         a = t.Alertes()
         def tour(niveau, gen=True, nom="ANVL_Carrack"):

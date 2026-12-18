@@ -1,4 +1,4 @@
-"""Contexte tiré du Game.log : juridiction, zone d'armistice, contrat suivi, CrimeStat.
+"""Contexte tiré du Game.log : juridiction, zone d'armistice, contrat suivi, CrimeStat, blessures.
 
 Sur LIVE 4.10, le flux de télémétrie ne donne ni la position ni les contrats : le jeu les
 écrit pourtant dans son Game.log, sous forme de notifications du HUD. Ce module suit ce
@@ -58,7 +58,33 @@ GENRES = [
     (r"^(objectif (termine|clos|retire|abandonne|echoue)|echec de l'objectif|objective (complete|withdrawn|failed))",
      "objectif_fini"),
     (r"crimestat|^crime commis|^crime committed", "crime"),
+    (r"^blessure .*detectee|injury detected", "blessure"),
+    (r"^(lit medical|lit medicalise|medical bed)\s*:.*(restaure|retabli|restored)", "lit_medical"),
 ]
+
+# Blessures : « Blessure mineure détectée - Bras gauche - Traitement de niveau 3 requis ».
+# Le niveau de soin (T1 à T3) va du plus grave (1) au plus léger (3).
+ZONES = [  # (motif sur le texte simplifié, clé, nom affiché)
+    (r"\b(tete|head)\b", "tete", "Tête"),
+    (r"\b(torse|torso|chest)\b", "torse", "Torse"),
+    (r"bras gauche|left arm", "bras_g", "Bras gauche"),
+    (r"bras droit|right arm", "bras_d", "Bras droit"),
+    (r"jambe gauche|left leg", "jambe_g", "Jambe gauche"),
+    (r"jambe droite|right leg", "jambe_d", "Jambe droite"),
+]
+GRAVITES = [(r"\b(grave|severe|major)\b", "grave"), (r"\b(moderee|moderate)\b", "modérée"),
+            (r"\b(mineure|legere|minor)\b", "mineure")]
+
+
+def lire_blessure(texte):
+    """{"zone", "nom", "gravite", "niveau"} ou None si la notification n'est pas lisible."""
+    s = simple(texte)
+    zone = next(((cle, nom) for motif, cle, nom in ZONES if re.search(motif, s)), None)
+    niveau = re.search(r"(?:niveau|niv\.?|tier)\s*(\d)", s)
+    if not zone or not niveau:
+        return None
+    gravite = next((g for motif, g in GRAVITES if re.search(motif, s)), None)
+    return {"zone": zone[0], "nom": zone[1], "gravite": gravite, "niveau": int(niveau[1])}
 
 
 def genre(texte):
@@ -97,8 +123,13 @@ class Contexte:
         self.juridiction = None
         self.armistice = None
         self.missions = {}       # id -> {"titre", "objectifs": {id: texte}, "t"}
-        self.evenements = []     # "crime"…, vidés par l'appelant
+        self.evenements = []     # "crime", ("blessure", {...})…, vidés par l'appelant
         self.dernier_crime = -1e9
+        self.blessures = {}      # zone -> dernière blessure signalée (voir lire_blessure)
+
+    def liste_blessures(self):
+        """Blessures en cours, de la plus grave (T1) à la plus légère."""
+        return sorted(self.blessures.values(), key=lambda b: (b["niveau"], b["zone"])) or None
 
     def contrat(self):
         """Le contrat le plus récemment accepté ou mis à jour, au format de telemetrie_jeu."""
@@ -143,6 +174,14 @@ class Contexte:
             m = self.missions.get(mid)
             if m is not None:
                 m["objectifs"].pop(oid, None)
+        elif g == "blessure":
+            b = lire_blessure(texte)
+            if b:
+                self.blessures[b["zone"]] = b
+                if signaler:
+                    self.evenements.append(("blessure", dict(b)))
+        elif g == "lit_medical":
+            self.blessures.clear()  # le lit soigne toutes les blessures
         elif g == "crime" and signaler:
             maintenant = time.monotonic()
             if maintenant - self.dernier_crime > CRIME_REGROUPE_S:
@@ -150,6 +189,9 @@ class Contexte:
             self.dernier_crime = maintenant
 
     def ligne(self, ligne, signaler=True):
+        if "<[ActorState] Dead>" in ligne:  # mort du personnage (lignes du client local)
+            self.blessures.clear()
+            return
         mode = RE_MODE.search(ligne)
         if mode:
             en_jeu = (mode[1] or mode[2]) == "SC_Default"
@@ -158,6 +200,7 @@ class Contexte:
                 if not en_jeu:  # retour au menu : la session de jeu est finie
                     self.juridiction = self.armistice = None
                     self.missions.clear()
+                    self.blessures.clear()
         fin = RE_FIN_MISSION.search(ligne)
         if fin:
             self.missions.pop(fin[1], None)
@@ -209,9 +252,14 @@ class JournalJeu(threading.Thread):
         """Contexte courant (juridiction, armistice, contrat)."""
         with self.verrou:
             if not self.chemin or self.ctx.en_jeu is False:
-                return {"juridiction": None, "armistice": None, "contrat": None}
+                return {"juridiction": None, "armistice": None, "contrat": None, "blessures": None}
             return {"juridiction": self.ctx.juridiction, "armistice": self.ctx.armistice,
-                    "contrat": self.ctx.contrat()}
+                    "contrat": self.ctx.contrat(), "blessures": self.ctx.liste_blessures()}
+
+    def effacer_blessures(self):
+        """Mort ou réapparition (événements de la télémétrie) : le corps repart sans blessure."""
+        with self.verrou:
+            self.ctx.blessures.clear()
 
     def evenements(self):
         """Événements lus depuis le dernier appel (« crime »…), rendus une seule fois."""
@@ -274,7 +322,7 @@ def completer(resume, journal):
     p = resume.get("perso")
     if not p or not journal:
         return resume
-    for cle in ("juridiction", "armistice", "contrat"):
+    for cle in ("juridiction", "armistice", "contrat", "blessures"):
         if p.get(cle) is None and journal.get(cle) is not None:
             p[cle] = journal[cle]
     return resume

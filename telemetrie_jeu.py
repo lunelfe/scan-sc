@@ -420,7 +420,14 @@ class Alertes:
     def verifier(self, resume, evenements=(), maintenant=None, textes=None):
         """Rend les phrases a dire ; textes : phrases modifiees par le joueur (onglet Phrases)."""
         maintenant = time.monotonic() if maintenant is None else maintenant
-        phrases = [modeles_phrases.dire(textes, EVENEMENTS[e]) for e in evenements if e in EVENEMENTS]
+        phrases = []
+        for e in evenements:
+            if isinstance(e, tuple) and e[0] == "blessure":  # lue dans le Game.log
+                b = e[1]
+                phrases.append(modeles_phrases.dire(textes, "blessure", zone=b["nom"].lower(),
+                                                    gravite=b.get("gravite") or "", niveau=b["niveau"]))
+            elif isinstance(e, str) and e in EVENEMENTS:
+                phrases.append(modeles_phrases.dire(textes, EVENEMENTS[e]))
         p, v = resume.get("perso") or {}, resume.get("vaisseau") or {}
         nom = v.get("nom") if v else None
         if nom and nom != self.vaisseau and p.get("role") == "pilot":
@@ -753,6 +760,9 @@ class Telemetrie(threading.Thread):
                 d = json_format.MessageToDict(msg, preserving_proto_field_name=True,
                                               always_print_fields_with_no_presence=True)
                 evenements = [e.get("type") for e in _g(d, "events", "events") or []]
+                # Mort ou réapparition : les blessures lues dans le Game.log ne valent plus.
+                if {"GAME_EVENT_TYPE_ACTOR_DEAD", "GAME_EVENT_TYPE_ACTOR_RESPAWN"} & set(evenements):
+                    self.log_jeu.effacer_blessures()
                 d.pop("events", None)
                 with self.verrou:
                     if not self.connecte:

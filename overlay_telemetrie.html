@@ -61,6 +61,15 @@ header button:hover{color:var(--texte)}
 .corps canvas.img-corps{width:100%;max-width:none}
 .corps .note-corps{position:absolute;left:.8em;right:.8em;bottom:.5em;z-index:1;text-align:center;font-size:.7em;color:var(--muted)}
 .corps .haut{position:relative;z-index:1}
+/* Blessures (Game.log) : pastilles sur l'image du corps et liste en bas de la carte.
+   Niveau de soin : T1 (grave) rouge, T2 orange, T3 jaune. */
+.zones-blessures{position:absolute;inset:0;pointer-events:none;z-index:1}
+.zone-blessure{position:absolute;transform:translate(-50%,-50%);width:1.9em;height:1.9em;border-radius:50%;display:grid;place-items:center;
+  font-size:.72em;font-weight:800;color:#120d02;background:var(--c);box-shadow:0 0 .9em var(--c)}
+.zone-blessure::after{content:"";position:absolute;inset:-.35em;border-radius:50%;border:2px solid var(--c);animation:onde 1.6s ease-out infinite}
+@keyframes onde{from{transform:scale(.7);opacity:.9}to{transform:scale(1.5);opacity:0}}
+.liste-blessures{position:absolute;left:.6em;right:.6em;bottom:.5em;z-index:2;display:flex;flex-wrap:wrap;gap:.3em;justify-content:center}
+.liste-blessures span{font-size:.68em;font-weight:700;letter-spacing:.04em;border-radius:999px;padding:.15em .6em;background:rgba(var(--carte2),.92);border:1px solid var(--c);color:var(--c);white-space:nowrap}
 .coeur{display:flex;align-items:center;gap:.3em;justify-content:flex-end}
 .coeur svg{height:1.3em;width:1.3em}
 .duo{display:grid;grid-template-columns:1fr 1fr;gap:.9em .8em}
@@ -181,6 +190,8 @@ header button:hover{color:var(--texte)}
         <img class="img-corps" id="imgCorps" src="/corps.webp" alt="">
         <canvas class="img-corps cache" id="corps3d"></canvas>
         <div class="note-corps cache" id="noteCorps"></div>
+        <div class="zones-blessures" id="zonesBlessures"></div>
+        <div class="liste-blessures cache" id="listeBlessures"></div>
       </div>
       <div class="carte duo">
         <div class="mesure" id="mOxy"><div class="cap">Oxygène</div><div class="val num">—</div><div class="barre"><i></i></div></div>
@@ -337,7 +348,9 @@ function perso(p){
   $("#sante").style.color = p.sante != null && p.sante < SEUILS.sante ? "var(--rouge)" : "";
   $("#pouls").textContent = n(p.pouls);
   const blesse = p.sante != null && p.sante < 100;
-  $("#etatCorps").textContent = p.sante == null ? "—" : p.sante < SEUILS.sante ? "Critique" : blesse ? "Blessé" : "En forme";
+  const pire = (p.blessures || []).reduce((m, b) => Math.min(m, b.niveau), 9);
+  $("#etatCorps").textContent = (p.sante == null ? "—" : p.sante < SEUILS.sante ? "Critique" : blesse || pire < 9 ? "Blessé" : "En forme")
+    + (pire < 9 ? ` · T${pire}` : "");
   $("#etatCorps").style.color = p.sante != null && p.sante < SEUILS.sante ? "var(--rouge)" : "";
   // Bleu en forme, orange sous 60 %, rouge et pulsant sous le seuil d'alerte.
   const etatSante = p.sante == null ? "bleu" : p.sante < SEUILS.sante ? "rouge" : p.sante < 60 ? "orange" : "bleu";
@@ -360,6 +373,32 @@ function perso(p){
 // --- Carte « Corps » : squelette par defaut, ou image / modele 3D choisi dans l'onglet Telemetrie ---
 const TEINTES = {bleu:[0.25, 0.71, 0.94], orange:[0.95, 0.61, 0.19], rouge:[0.94, 0.29, 0.36]};
 const Corps = {url:undefined, vue:null};
+// --- Blessures (lues dans le Game.log) ---
+// Position de chaque zone sur l'image par defaut (corps.webp, vu de face : le bras gauche
+// du personnage est a droite de l'image). Pour une image ou un modele choisi, seule la liste s'affiche.
+const ZONES_CORPS = {tete:[0.5, 0.09], torse:[0.5, 0.31], bras_g:[0.76, 0.43], bras_d:[0.24, 0.43], jambe_g:[0.6, 0.74], jambe_d:[0.4, 0.74]};
+const COULEUR_SOIN = {1:"var(--rouge)", 2:"var(--ambre)", 3:"var(--jaune)"};
+function blessures(liste){
+  liste = liste || [];
+  const L = $("#listeBlessures");
+  L.innerHTML = liste.map(b => `<span style="--c:${COULEUR_SOIN[b.niveau] || "var(--jaune)"}" title="Blessure ${esc(b.gravite || "")} · soin de niveau ${b.niveau}">T${b.niveau} ${esc(b.nom)}</span>`).join("");
+  montrer(L, liste.length > 0);
+  if(liste.length) noteCorps("");
+  const Z = $("#zonesBlessures"), img = $("#imgCorps");
+  const imageParDefaut = Corps.url == null && !img.classList.contains("cache") && img.naturalWidth;
+  if(!liste.length || !imageParDefaut){ Z.innerHTML = ""; return; }
+  // Rectangle reellement dessine par l'image (object-fit:contain), dans la carte.
+  const carte = img.parentElement.getBoundingClientRect(), r = img.getBoundingClientRect();
+  const nat = img.naturalWidth / img.naturalHeight;
+  let w = r.width, h = r.height;
+  if(w / h > nat) w = h * nat; else h = w / nat;
+  const x0 = r.left + (r.width - w) / 2 - carte.left, y0 = r.top + (r.height - h) / 2 - carte.top;
+  Z.innerHTML = liste.filter(b => ZONES_CORPS[b.zone]).map(b => {
+    const [fx, fy] = ZONES_CORPS[b.zone];
+    return `<div class="zone-blessure" style="--c:${COULEUR_SOIN[b.niveau] || "var(--jaune)"};left:${x0 + fx * w}px;top:${y0 + fy * h}px" title="${esc(b.nom)} : soin de niveau ${b.niveau}">T${b.niveau}</div>`;
+  }).join("");
+}
+
 function noteCorps(texte){ $("#noteCorps").textContent = texte || ""; montrer($("#noteCorps"), !!texte); }
 function corpsImage(src, perso){
   $("#imgCorps").src = src;
@@ -656,6 +695,7 @@ async function suivre(){
   montrer($("#colVol"), r.tel_overlay_vaisseau !== false || r.tel_overlay_armes !== false);
   montrer($("#armes"), r.tel_overlay_armes !== false && !!v);
   if(p) perso(p);
+  blessures(p && r.tel_overlay_perso !== false ? p.blessures : null);
   if(v) vaisseau(v); else aPied(p);
   nouveautesPerso(r.tel_overlay_perso !== false ? p : null);
   nouveautesVaisseau(r.tel_overlay_vaisseau !== false ? v : null);

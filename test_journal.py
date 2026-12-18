@@ -91,6 +91,52 @@ class Notifications(unittest.TestCase):
         self.assertIsNone(ctx.contrat())
 
 
+class Blessures(unittest.TestCase):
+    def test_formulations_reelles(self):
+        cas = {
+            "Blessure mineure détectée - Bras gauche - Traitement de niveau 3 requis: ": ("bras_g", "mineure", 3),
+            "BLESSURE MINEURE DÉTECTÉE - TÊTE - TRAITEMENT DE NIVEAU 3 REQUIS: ": ("tete", "mineure", 3),
+            "Blessure modérée détectée - Bras gauche - Traitement de niveau 2 requis: ": ("bras_g", "modérée", 2),
+            "Blessure grave détectée - Jambe droite - Traitement de niveau 1 requis: ": ("jambe_d", "grave", 1),
+            "Blessure LÉgÈre DÉtectÉe - Bras gauche - Traitement Niv. 3 requis: ": ("bras_g", "mineure", 3),
+            "Minor Injury Detected - Left Leg - Tier 3 Treatment Required: ": ("jambe_g", "mineure", 3),
+        }
+        for texte, (zone, gravite, niveau) in cas.items():
+            ctx = lire([notif(texte)])
+            b = ctx.liste_blessures()[0]
+            self.assertEqual((b["zone"], b["gravite"], b["niveau"]), (zone, gravite, niveau), texte)
+
+    def test_pas_une_blessure(self):
+        ctx = lire([notif("Crime Commis : Blessures corporelles graves: "),
+                    notif("Warwyse a commis Blessures corporelles graves contre vous: ")])
+        self.assertIsNone(ctx.liste_blessures())
+
+    def test_aggravation_tri_et_annonce(self):
+        ctx = lire([notif("Blessure mineure détectée - Torse - Traitement de niveau 3 requis: "),
+                    notif("Blessure mineure détectée - Bras gauche - Traitement de niveau 3 requis: "),
+                    notif("Blessure modérée détectée - Bras gauche - Traitement de niveau 2 requis: ")])
+        self.assertEqual([(b["zone"], b["niveau"]) for b in ctx.liste_blessures()], [("bras_g", 2), ("torse", 3)])
+        self.assertEqual([e[0] for e in ctx.evenements], ["blessure"] * 3)
+
+    def test_lit_medical_et_menu_soignent(self):
+        ctx = lire([notif("Blessure grave détectée - Torse - Traitement de niveau 1 requis: "),
+                    notif("LIT MÉDICAL: Le lit a restauré votre santé et réinitialisé votre BDL. Utilisez l'onglet Traitement pour soigner les blessures (selon le niveau)")])
+        self.assertIsNone(ctx.liste_blessures())
+        ctx = lire([notif("Blessure grave détectée - Torse - Traitement de niveau 1 requis: "),
+                    '<t> establisher="Game" gamerules="SC_Frontend" x'])
+        self.assertIsNone(ctx.liste_blessures())
+
+    def test_mort_efface(self):
+        ctx = lire([notif("Blessure grave détectée - Torse - Traitement de niveau 1 requis: "),
+                    "<2025-12-01T17:30:32.550Z> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::PrePhysicsUpdate] Actor 'x' [1] ejected from zone"])
+        self.assertIsNone(ctx.liste_blessures())
+
+    def test_conseil_lit_medical_ne_soigne_pas(self):
+        ctx = lire([notif("Blessure grave détectée - Torse - Traitement de niveau 1 requis: "),
+                    notif("DISPOSITIF MÉDICAL: Appliquer des médicaments pour atténuer les symptômes de la blessure")])
+        self.assertEqual(len(ctx.liste_blessures()), 1)
+
+
 class Fichier(unittest.TestCase):
     def test_suivi_du_log_et_amorce_silencieuse(self):
         with tempfile.TemporaryDirectory() as d:
