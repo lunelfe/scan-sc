@@ -414,6 +414,7 @@ class Alertes:
         self.vaisseau = None
         self.delai = delai_voyant_s
         self.crimestat = self.armistice = None
+        self.bouclier_avant = self.bouclier_vaisseau = None
         self.qt_etat = self.qt_destination = None
 
     def verifier(self, resume, evenements=(), maintenant=None, textes=None):
@@ -451,14 +452,21 @@ class Alertes:
     def _nouveautes_ptu(self, p, v, textes):
         """Annonces tirées des champs du PTU 5.0 ; sans effet sur LIVE (champs absents)."""
         phrases = []
-        # Boucliers : seulement générateurs allumés (ils lisent 0 vaisseau éteint).
+        # Boucliers : au démarrage ils remontent depuis 0, ce n'est pas une alerte. L'alerte
+        # n'est armée qu'une fois les boucliers chargés (>= 35 %), sur ce vaisseau et
+        # générateurs allumés, puis ne part que sur une baisse sous 25 %.
+        nom = (v or {}).get("nom")
         niveau = _g(v, "bouclier", "niveau") if v and v.get("boucliers") else None
+        if niveau is None or nom != self.bouclier_vaisseau:
+            self.armees["bouclier"], self.bouclier_avant = False, None
         if niveau is not None:
-            if niveau < 25 and self.armees.get("bouclier", True):
+            if niveau >= 35:
+                self.armees["bouclier"] = True
+            elif niveau < 25 and self.armees["bouclier"] and self.bouclier_avant is not None \
+                    and niveau < self.bouclier_avant:
                 self.armees["bouclier"] = False
                 phrases.append(modeles_phrases.dire(textes, "boucliers_faibles", valeur=round(niveau)))
-            elif niveau >= 35:
-                self.armees["bouclier"] = True
+        self.bouclier_avant, self.bouclier_vaisseau = niveau, nom
         cs = p.get("crimestat")
         if isinstance(cs, int) and self.crimestat is not None and cs > self.crimestat:
             phrases.append(modeles_phrases.dire(textes, "crimestat", valeur=cs))

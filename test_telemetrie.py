@@ -308,6 +308,27 @@ class ResumePtu(unittest.TestCase):
         for cle in ("coque", "bouclier", "mode", "qt"):
             self.assertIsNone(r["vaisseau"][cle], cle)
 
+    def test_boucliers_qui_chargent_ne_sont_pas_une_alerte(self):
+        a = t.Alertes()
+        def tour(niveau, gen=True, nom="ANVL_Carrack"):
+            return a.verifier({"perso": {}, "vaisseau": {"nom": nom, "moteurs": True, "boucliers": gen, "voyants": {},
+                                                          "bouclier": {"niveau": niveau}}})
+        # Démarrage : 0 -> 100 %, aucune annonce.
+        for n in (0, 5, 12, 20, 31, 36, 60, 100):
+            self.assertEqual(tour(n), [])
+        # Sous le feu : la baisse sous 25 % est annoncée une fois.
+        self.assertEqual(tour(40), [])
+        self.assertEqual(tour(22), ["Boucliers à 22 pour cent."])
+        self.assertEqual(tour(10), [])
+        # Générateurs coupés puis rallumés : la recharge n'est pas annoncée.
+        tour(0, gen=False)
+        for n in (0, 10, 20):
+            self.assertEqual(tour(n), [])
+        # Changement de vaisseau en cours de charge : pas d'annonce non plus.
+        tour(80)
+        self.assertEqual(tour(5, nom="AEGS_Gladius"), [])
+        self.assertEqual(tour(15, nom="AEGS_Gladius"), [])
+
     def test_annonces_ptu(self):
         a = t.Alertes()
         base = {"nom": "AEGS_Gladius", "moteurs": True, "boucliers": True, "voyants": {}}
