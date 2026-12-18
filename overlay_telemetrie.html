@@ -85,6 +85,8 @@ header button:hover{color:var(--texte)}
 /* Modele 3D du vaisseau (StarBreaker), a la place de l'image : fond noir fondu dans la carte. */
 .scene canvas{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:screen;pointer-events:none;
   -webkit-mask-image:radial-gradient(ellipse 58% 58% at 50% 50%,#000 70%,transparent 100%);mask-image:radial-gradient(ellipse 58% 58% at 50% 50%,#000 70%,transparent 100%)}
+/* Anneau des boucliers autour du vaisseau (4 faces, 2 ou bulle), dessine au-dessus de la scene. */
+.scene canvas#anneauBoucliers{mix-blend-mode:normal;-webkit-mask-image:none;mask-image:none;z-index:0}
 .scene .note{position:absolute;bottom:.5em;left:0;right:0;text-align:center;font-size:.7em;color:var(--muted)}
 .tuile{position:absolute;min-width:9.5em;background:rgba(var(--carte2),.92);border:1px solid var(--bord);border-radius:10px;padding:.55em .8em;display:flex;gap:.6em;align-items:center;z-index:1}
 .tuile.vive{border:2px solid var(--jaune);box-shadow:0 0 .8em rgba(242,194,48,.18)}
@@ -207,6 +209,7 @@ header button:hover{color:var(--texte)}
         <div class="anneau"></div>
         <img id="image" alt="" class="cache">
         <canvas id="vaisseau3d" class="cache"></canvas>
+        <canvas id="anneauBoucliers" class="cache"></canvas>
         <svg class="silhouette" id="silhouette" viewBox="0 0 200 220" fill="rgba(140,170,205,.18)" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
           <path d="M100 8l10 40 6 34 52 52 20 40-4 10-56-20-10 30h-36l-10-30-56 20-4-10 20-40 52-52 6-34z"/>
           <path d="M100 30v150M80 150l-8 34M120 150l8 34M66 120l34 10 34-10" stroke-opacity=".5"/>
@@ -551,6 +554,75 @@ function infosJeu(j, version){
   montrer($("#jeu"), part.length > 0);
 }
 
+// --- Anneau des boucliers autour du vaisseau ---
+// Faces dans l'ordre du protocole : Avant, Arriere, Gauche, Droite (ou Avant/Arriere, ou bulle).
+// Angle autour du vaisseau : 0 = avant (nez, -Z du modele), 90 = droite (+X), 180 = arriere, 270 = gauche.
+const Anneau = {faces:null};
+function secteurs(faces){
+  if(faces.length === 1) return [{nom:"Bulle", centre:0, demi:180}];
+  if(faces.length === 2) return [{nom:"AV", centre:0, demi:90}, {nom:"ARR", centre:180, demi:90}];
+  return [{nom:"AV", centre:0, demi:45}, {nom:"ARR", centre:180, demi:45}, {nom:"G", centre:270, demi:45}, {nom:"D", centre:90, demi:45}];
+}
+function couleurBouclier(pct){ return pct < 25 ? "239,75,92" : pct < 50 ? "242,155,48" : "63,180,240"; }
+function dessinerAnneau(){
+  const c = $("#anneauBoucliers"), faces = Anneau.faces;
+  if(!faces || !faces.length || c.classList.contains("cache")) return;
+  const r = window.devicePixelRatio || 1, L = c.clientWidth, H = c.clientHeight;
+  if(c.width !== Math.round(L * r) || c.height !== Math.round(H * r)){ c.width = Math.round(L * r); c.height = Math.round(H * r); }
+  const ctx = c.getContext("2d");
+  ctx.setTransform(r, 0, 0, r, 0, 0);
+  ctx.clearRect(0, 0, L, H);
+  // Projection : celle du modele 3D s'il tourne, sinon anneau fixe (avant en haut, comme la silhouette).
+  const vue = Modele.vue && Modele.url && !Modele.erreur ? Modele.vue : null;
+  const RAYON = 1.0, Y = -0.05;
+  const pt = (deg, k = 1) => {
+    const a = deg * Math.PI / 180;
+    if(vue){
+      const p = vue.projeter(Math.sin(a) * RAYON * k, Y, -Math.cos(a) * RAYON * k);
+      if(p) return p;
+    }
+    return {x:L / 2 + Math.sin(a) * L * 0.4 * k, y:H / 2 - Math.cos(a) * H * 0.38 * k, w:1};
+  };
+  // Profondeur : la moitie de l'anneau derriere le vaisseau est plus pale.
+  let wmin = Infinity, wmax = -Infinity;
+  for(let d = 0; d < 360; d += 15){ const p = pt(d); wmin = Math.min(wmin, p.w); wmax = Math.max(wmax, p.w); }
+  const devant = w => wmax - wmin < 1e-6 ? 1 : 1 - 0.6 * (w - wmin) / (wmax - wmin);
+  // Piste de fond
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = "rgba(63,180,240,.12)";
+  ctx.beginPath();
+  for(let d = 0; d <= 360; d += 6){ const p = pt(d); d ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); }
+  ctx.stroke();
+  ctx.lineCap = "round";
+  ctx.font = `700 ${Math.max(9, Math.round(H * 0.035))}px "Segoe UI",sans-serif`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  secteurs(faces).forEach((s, i) => {
+    const pct = Math.max(0, Math.min(100, faces[i] ?? 0)), coul = couleurBouclier(pct);
+    const ecart = faces.length === 1 ? 0 : 5, debut = s.centre - s.demi + ecart, fin = s.centre + s.demi - ecart;
+    // Arc en petits morceaux : chacun prend l'opacite de sa profondeur.
+    for(let d = debut; d < fin; d += 4){
+      const a = pt(d), b = pt(Math.min(fin, d + 4)), f = devant((a.w + b.w) / 2);
+      ctx.strokeStyle = `rgba(${coul},${(0.25 + 0.75 * pct / 100) * f})`;
+      ctx.lineWidth = Math.max(2, H * 0.012) * (0.6 + 0.4 * f);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    // Etiquette au milieu de l'arc, un peu a l'exterieur.
+    const e = pt(faces.length === 1 ? 0 : s.centre, 1.12);
+    ctx.fillStyle = `rgba(${pct < 25 ? "239,75,92" : "231,238,248"},${0.45 + 0.55 * devant(e.w)})`;
+    // Gardee dans le cadre : en tournant, une etiquette passe pres des bords.
+    const texte = `${s.nom} ${Math.round(pct)}`, demiL = ctx.measureText(texte).width / 2 + 4;
+    ctx.fillText(texte, Math.max(demiL, Math.min(L - demiL, e.x)), Math.max(10, Math.min(H - 10, e.y)));
+  });
+}
+function anneauBoucliers(v){
+  const faces = v && v.bouclier ? (v.bouclier.faces || []) : [];
+  Anneau.faces = faces.length ? faces : null;
+  montrer($("#anneauBoucliers"), !!Anneau.faces);
+  // Avec le modele 3D, l'anneau est redessine a chaque image (il tourne avec le vaisseau).
+  if(Modele.vue) Modele.vue.surImage(Anneau.faces ? dessinerAnneau : null);
+  if(Anneau.faces) dessinerAnneau();
+}
+
 function aPied(p){
   $("#nom").textContent = "Télémétrie";
   // Assis dans un engin qui n'envoie pas de donnees vehicule (ATLS…) : le nom du siege
@@ -587,6 +659,7 @@ async function suivre(){
   if(v) vaisseau(v); else aPied(p);
   nouveautesPerso(r.tel_overlay_perso !== false ? p : null);
   nouveautesVaisseau(r.tel_overlay_vaisseau !== false ? v : null);
+  anneauBoucliers(r.tel_overlay_vaisseau !== false ? v : null);
   infosJeu(t.connecte ? t.jeu : null, t.version);
   // Sans vaisseau, le centre et la colonne de vol n'ont rien a montrer.
   for(const id of ["#tTrain", "#tLum", "#tPorte", "#tBoost", "#systemes", "#voyants"]) montrer($(id), !!v);

@@ -223,7 +223,7 @@ void main(){
     const A = {pos:gl.getAttribLocation(prog, "aPos"), nor:gl.getAttribLocation(prog, "aNor")};
 
     const etat = {modele:null, rayon:1, teinte:[0.25, 0.71, 0.94], cible:[0.25, 0.71, 0.94], critique:false,
-                  url:null, boucle:0, dernier:0, angle:0};
+                  url:null, boucle:0, dernier:0, angle:0, mvp:null, apres:null};
 
     function tampon(cible, donnees){
       const b = gl.createBuffer();
@@ -266,7 +266,9 @@ void main(){
       const vue = mul([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,-d,1], mul(inclinaison, rot));
       for(let j = 0; j < 3; j++) etat.teinte[j] += (etat.cible[j] - etat.teinte[j]) * 0.08;
       gl.useProgram(prog);
-      gl.uniformMatrix4fv(U.proj, false, perspective(fov, aspect, 0.05, d + etat.rayon * 4 + 4));
+      const proj = perspective(fov, aspect, 0.05, d + etat.rayon * 4 + 4);
+      etat.mvp = mul(proj, vue);  // pour projeter() : dessin cale sur le modele (anneau des boucliers)
+      gl.uniformMatrix4fv(U.proj, false, proj);
       gl.uniformMatrix4fv(U.vue, false, vue);
       const r3 = mul(inclinaison, rot);
       gl.uniformMatrix3fv(U.rot, false, [r3[0],r3[1],r3[2], r3[4],r3[5],r3[6], r3[8],r3[9],r3[10]]);
@@ -292,17 +294,31 @@ void main(){
       etat.angle += Math.min(t - etat.dernier, 200) / 1000 * (2 * Math.PI / (vaisseau ? 30 : 20));  // un tour en 20 ou 30 s
       etat.dernier = t;
       dessiner(t);
+      if(etat.apres) try { etat.apres(); } catch(e) {}
     }
     function demarrer(){ if(!etat.boucle) etat.boucle = requestAnimationFrame(image); }
 
     return {
       charger,
+      // Point du modele (repere cadre : rayon 1, avant du vaisseau vers -Z, droite vers +X)
+      // -> position dans le canvas en pixels CSS, et profondeur w (plus grand = plus loin).
+      projeter(x, y, z){
+        const m = etat.mvp;
+        if(!m || !etat.modele || !etat.boucle) return null;
+        const cx = m[0]*x + m[4]*y + m[8]*z + m[12], cy = m[1]*x + m[5]*y + m[9]*z + m[13];
+        const w = m[3]*x + m[7]*y + m[11]*z + m[15];
+        if(w <= 0) return null;
+        return {x:(cx / w * 0.5 + 0.5) * canvas.clientWidth, y:(0.5 - cy / w * 0.5) * canvas.clientHeight, w};
+      },
+      // Fonction appelee apres chaque image dessinee (meme rythme que le modele).
+      surImage(fn){ etat.apres = fn; },
       // Couleur de l'hologramme (r, g, b entre 0 et 1) ; critique : il pulse.
       teinte(rgb, critique){ etat.cible = rgb; etat.critique = !!critique; },
       arreter(){
         cancelAnimationFrame(etat.boucle);
         etat.boucle = 0;
         etat.url = null;
+        etat.mvp = null;
       },
     };
   }
