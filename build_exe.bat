@@ -7,7 +7,7 @@ if not exist "%BUILD%\venv\Scripts\python.exe" py -m venv "%BUILD%\venv" || goto
 "%BUILD%\venv\Scripts\python" make_icon.py || goto :erreur
 "%BUILD%\venv\Scripts\python" -m PyInstaller --noconfirm --onefile --windowed --name "Scan SC" ^
   --icon "%~dp0scan_sc.ico" --add-data "%~dp0ui.html;." --add-data "%~dp0drapeau.png;." ^
-  --add-data "%~dp0catalog.json;." --add-data "%~dp0signatures.json;." --add-data "%~dp0vaisseaux.json;." ^
+  --add-data "%~dp0catalog.json;." --add-data "%~dp0rangs_4.10.json;." --add-data "%~dp0signatures.json;." --add-data "%~dp0vaisseaux.json;." ^
   --add-data "%~dp0aide_windows.ps1;." --add-data "%~dp0overlay.html;." --add-data "%~dp0overlay_telemetrie.html;." --add-data "%~dp0corps.webp;." --add-data "%~dp0corps3d.js;." --add-data "%~dp0noms_fr.json;." --add-data "%~dp0titres_en.json;." --add-data "%~dp0reputation.json;." --collect-data certifi --collect-submodules edge_tts --collect-all grpc ^
   --distpath "%~dp0." --workpath "%BUILD%\work" --specpath "%BUILD%" application.py || goto :erreur
 echo.

@@ -18,6 +18,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import catalogue_jeu
+
 FROZEN = getattr(sys, "frozen", False)
 ROOT = os.path.dirname(sys.executable if FROZEN else os.path.abspath(__file__))
 RESOURCES = getattr(sys, "_MEIPASS", ROOT)
@@ -35,6 +37,8 @@ def choose_data_dir(root, frozen, local_appdata):
 DATA_DIR = choose_data_dir(ROOT, FROZEN, os.environ.get("LOCALAPPDATA"))
 CATALOG_PATH = os.path.join(DATA_DIR, "catalog.json")
 BUNDLED_CATALOG_PATH = os.path.join(RESOURCES, "catalog.json")
+# Seuils de la 4.10, pour convertir les rangs saisis avant la 5.0 quand l'ancien catalogue n'est plus la.
+ANCIENS_RANGS_PATH = os.path.join(RESOURCES, "rangs_4.10.json")
 STATE_PATH = os.path.join(DATA_DIR, "state.json")
 SCAN_CACHE_PATH = os.path.join(DATA_DIR, "scan_cache.json")
 UI_PATH = os.path.join(RESOURCES, "ui.html")
@@ -49,6 +53,7 @@ USER_AGENT = "sc-plans/1.0 (outil personnel)"
 MAX_BODY_BYTES = 20 * 1024 * 1024
 MAX_RAW_BYTES = 64 * 1024 * 1024
 SOURCE_INTERVALLE = 3600  # secondes entre deux lectures de la version du site
+SECONDE_ECHELLE = " (2e échelle)"  # comme trackOf() dans ui.html
 CATALOG_SCHEMA = 3  # 2 : ajout des photos ; 3 : ajout des recettes
 INI_KEY = "crafting_hud_notification_received_blueprint"
 # Le pack de langue peut changer : ces textes restent reconnus dans tous les cas.
@@ -77,7 +82,7 @@ CRAFT_LISTS = ("ressources", "objets")
 
 # Ordre d'affichage : (categorie, sous-categories).
 CATEGORY_ORDER = [
-    ["Armes", ["Pistolets", "Pistolets-mitrailleurs", "Fusils", "Fusils à pompe", "Fusils de précision", "Mitrailleuses", "Arbalètes", "Chargeurs", "Autres armes"]],
+    ["Armes", ["Pistolets", "Pistolets-mitrailleurs", "Fusils", "Fusils à pompe", "Fusils de précision", "Mitrailleuses", "Arbalètes", "Chargeurs", "Accessoires", "Autres armes"]],
     ["Armes de vaisseau", ["Canons", "Répéteurs", "Gatlings", "Canons à dispersion", "Autres armes de vaisseau"]],
     ["Armures", ["Casques", "Plastrons", "Brassards", "Jambières", "Sacs à dos", "Combinaisons", "Vêtements"]],
     ["Boucliers", []],
@@ -85,7 +90,7 @@ CATEGORY_ORDER = [
     ["Générateurs", []],
     ["Radars", []],
     ["Moteurs quantiques", []],
-    ["Minage", ["Lasers de minage", "Modules de minage", "Conteneurs de minerai"]],
+    ["Minage", ["Lasers de minage", "Modules de minage", "Gadgets de minage", "Conteneurs de minerai"]],
     ["Recyclage et traction", ["Modules de recyclage", "Rayons tracteurs"]],
     ["Autres", ["Colliers d'amarrage", "Divers"]],
 ]
@@ -98,7 +103,7 @@ CATEGORY_BY_TYPE = {
     "WeaponMining": ("Minage", "Lasers de minage"), "MiningModifier": ("Minage", "Modules de minage"),
     "Container": ("Minage", "Conteneurs de minerai"), "SalvageModifier": ("Recyclage et traction", "Modules de recyclage"),
     "SalvageHead": ("Recyclage et traction", "Rayons tracteurs"), "TractorBeam": ("Recyclage et traction", "Rayons tracteurs"),
-    "DockingCollar": ("Autres", "Colliers d'amarrage"),
+    "Gadget": ("Minage", "Gadgets de minage"), "DockingCollar": ("Autres", "Colliers d'amarrage"),
 }
 # L'API ne distingue pas les familles d'armes : elles se lisent dans le nom de classe.
 PERSONAL_WEAPONS = [("sniper", "Fusils de précision"), ("smg", "Pistolets-mitrailleurs"), ("shotgun", "Fusils à pompe"),
@@ -110,6 +115,10 @@ SHIP_WEAPONS = [("gatling", "Gatlings"), ("repeater", "Répéteurs"), ("scatter"
 def categorize(item_type, item_class):
     """Renvoie (categorie, sous-categorie) pour un objet du catalogue."""
     name = (item_class or "").lower()
+    if item_type == "WeaponAttachment" and re.search(r"_(optics|u?barrel)_", name):
+        return "Armes", "Accessoires"
+    if item_type == "WeaponPersonal" and "tractor" in name:
+        return "Recyclage et traction", "Rayons tracteurs"
     if item_type == "WeaponPersonal":
         return "Armes", next((label for word, label in PERSONAL_WEAPONS if word in name), "Autres armes")
     if item_type == "WeaponGun":
@@ -402,6 +411,37 @@ def version_en_ligne():
     return rows[0].get("game_version", "") if rows else ""
 
 
+def numero_build(version):
+    """« 5.0.0-LIVE.13468618 » -> 13468618 : il augmente a chaque version du jeu."""
+    m = re.search(r"\.(\d+)$", version or "")
+    return int(m.group(1)) if m else 0
+
+
+def pistes(catalog):
+    """Rangs de chaque echelle de reputation, {piste: {rang: seuil}}. Memes regles que prepare() dans ui.html."""
+    factions = catalog.get("factions", {})
+    trouvees = {nom: {r[0]: r[1] for r in rangs if r[1] >= 0} for nom, rangs in factions.items()}
+    for m in catalog.get("missions", {}).values():
+        if m.get("f") and m.get("r") is not None:
+            connue = m["f"] not in factions or any(r[0] == m["rn"] for r in factions[m["f"]])
+            trouvees.setdefault(m["f"] if connue else m["f"] + SECONDE_ECHELLE, {})[m["rn"]] = m["r"]
+    return trouvees
+
+
+def convertir_rangs(rangs, avant, apres):
+    """Un patch peut changer les seuils : on garde le nom du rang choisi, pas son ancien nombre."""
+    avant, apres, resultat = pistes(avant), pistes(apres), {}
+    for piste, valeur in rangs.items():
+        nom = next((n for n, seuil in avant.get(piste, {}).items() if seuil == valeur), None)
+        faction = piste.removesuffix(SECONDE_ECHELLE)
+        cible = next((p for p in (piste, faction, faction + SECONDE_ECHELLE) if nom in apres.get(p, {})), None)
+        if cible:
+            resultat[cible] = apres[cible][nom]
+        else:
+            resultat.setdefault(piste, valeur)
+    return resultat
+
+
 def build_catalog(progress=lambda text, pct=None: None):
     """progress(texte, pourcentage) : les etapes ont un poids fixe, du plus long au plus court."""
     progress("Téléchargement des plans", 0)
@@ -568,9 +608,22 @@ class App:
         self.cache = read_json(SCAN_CACHE_PATH, {})
         # Un catalogue telecharge par une ancienne version n'a pas tous les champs.
         saved = read_json(CATALOG_PATH, {})
-        self.catalog = saved if saved.get("schema") == CATALOG_SCHEMA else read_json(BUNDLED_CATALOG_PATH, {})
+        valide = saved.get("schema") == CATALOG_SCHEMA
+        embarque = read_json(BUNDLED_CATALOG_PATH, {})
+        # Une nouvelle version de l'app peut apporter un catalogue plus recent que celui deja telecharge.
+        if valide and numero_build(saved.get("version")) >= numero_build(embarque.get("version")):
+            self.catalog = saved
+        else:
+            self.catalog = embarque
+            if self.state["ranks"] and numero_build(self.state.get("catalogue")) < numero_build(embarque.get("version")):
+                avant = saved if valide else read_json(ANCIENS_RANGS_PATH, {})
+                self.state["ranks"] = convertir_rangs(self.state["ranks"], avant, embarque)
+                write_json(STATE_PATH, {**self.state, "catalogue": embarque["version"]})
+        self.state["catalogue"] = self.catalog.get("version", "")  # version des seuils de "ranks"
         self.task = {"running": False, "text": "", "error": ""}
         self.source, self.source_lue = "", None
+        # Fournie par application.py : (starbreaker, Data.p4k, version) si le jeu est lisible, sinon None.
+        self.jeu = lambda: None
         self.reindex()
 
     def reindex(self):
@@ -698,12 +751,26 @@ class App:
 
         def worker():
             try:
-                self.source = version_en_ligne()
+                site, jeu = version_en_ligne(), self.jeu()
+                self.source = jeu[2] if jeu and numero_build(jeu[2]) > numero_build(site) else site
             except Exception:  # hors ligne : on reessaiera dans une heure
                 pass
 
         threading.Thread(target=worker, daemon=True).start()
         return self.source
+
+    def telecharger(self, progress):
+        """Catalogue du site, ou des fichiers du jeu quand le site est en retard sur lui."""
+        site, jeu = version_en_ligne(), self.jeu()
+        if not jeu or numero_build(jeu[2]) <= numero_build(site):
+            # Le catalogue livre avec l'app peut etre en avance sur le site : on ne revient pas en arriere.
+            return self.catalog if numero_build(self.catalog.get("version")) > numero_build(site) else build_catalog(progress)
+        # Le catalogue du site sert encore pour les photos et les liens.
+        base = self.catalog if self.catalog.get("site", self.catalog.get("version")) == site else build_catalog(progress)
+        starbreaker, p4k, version = jeu
+        donnees = catalogue_jeu.lire_jeu(starbreaker, p4k, progress)
+        progress("Construction du catalogue", 95)
+        return {"schema": CATALOG_SCHEMA, "site": site, **catalogue_jeu.Constructeur(donnees, base).construire(version)}
 
     def update_catalog(self):
         with self.lock:
@@ -713,10 +780,13 @@ class App:
 
         def worker():
             try:
-                catalog = build_catalog(lambda text, pct=None: self.task.update(
+                catalog = self.telecharger(lambda text, pct=None: self.task.update(
                     text=text, pct=self.task.get("pct", 0) if pct is None else round(pct, 1)))
                 write_json(CATALOG_PATH, catalog)
                 with self.lock:
+                    self.state["ranks"] = convertir_rangs(self.state["ranks"], self.catalog, catalog)
+                    self.state["catalogue"] = catalog["version"]
+                    write_json(STATE_PATH, self.state)
                     self.catalog = catalog
                     self.source = catalog["version"]
                     self.reindex()

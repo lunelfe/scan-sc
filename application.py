@@ -18,6 +18,7 @@ from pathlib import Path
 
 from PIL import Image
 
+import catalogue_jeu
 import chemins
 import corps_perso
 import mise_a_jour
@@ -643,6 +644,8 @@ def main():
     service = ServiceScan(args.muet)
     app_plans = plans.App(args.dir, bureau)
     service.dossier_jeu = lambda: app_plans.live_dir
+    app_plans.jeu = lambda: catalogue_jeu.jeu_lisible(
+        modeles_vaisseaux.chercher_starbreaker(service.lire_reglages().get("starbreaker"), chemins.RACINE), app_plans.live_dir)
     maj = mise_a_jour.MiseAJour(service.journal)
     maj.demarrer()
     serveur = plans.creer_serveur(app_plans, Routes(service, app_plans, maj), args.port)

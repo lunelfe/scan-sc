@@ -443,7 +443,7 @@ function renderHeader(){
   const known = missing.filter(b => missionsOf(b).length);
   const usable = known.filter(b => missionsOf(b).some(reachable));
   const pct = bps.length ? owned/bps.length*100 : 0;
-  $("#source").textContent = c.version ? `Catalogue ${c.version}, récupéré le ${c.fetched} (star-citizen.wiki)` : "Catalogue absent";
+  $("#source").textContent = c.version ? `Catalogue ${c.version}, récupéré le ${c.fetched} (${c.origine === "jeu" ? "fichiers du jeu" : "star-citizen.wiki"})` : "Catalogue absent";
   $("#scan").textContent = P.task.running ? P.task.text + "…" : `${P.logs} journaux lus, ${P.scanned_at}`;
   $("#update").disabled = P.task.running;
   renderTrad();

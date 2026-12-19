@@ -48,6 +48,10 @@ Pour publier une version :
 
 Les réglages sont enregistrés dans `data\reglages.json`.
 
+## Catalogue des plans
+
+Le catalogue vient de [star-citizen.wiki](https://star-citizen.wiki). Quand ce site est en retard sur la version du jeu installée, « Mettre à jour le catalogue » lit les plans, les missions et les rangs dans `Data.p4k`, en lecture seule, à condition d'avoir StarBreaker (`outils\starbreaker.exe` à côté de l'app, ou son chemin dans le réglage `starbreaker`). Sans StarBreaker, l'app garde le catalogue livré avec elle s'il est plus récent que celui du site. Si un patch change les seuils de réputation, les rangs choisis gardent leur nom et prennent le nouveau seuil.
+
 ## Traduction du jeu
 
 Dans l'onglet **Plans** :
