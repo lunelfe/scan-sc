@@ -132,8 +132,10 @@ def noter_build_base(build):
             json.dump(build, f)
 
 
-def alerte_version(version_catalogue=""):
-    """Texte d'alerte si le jeu a change de version depuis la derniere mise a jour, sinon None."""
+def alerte_version(version_catalogue="", version_source=""):
+    """Texte d'alerte si le jeu a change de version depuis la derniere mise a jour, sinon None.
+
+    version_source : version proposee par le site des plans, "" si elle est inconnue."""
     jeu = build_jeu("LIVE")
     if not jeu:
         return None
@@ -151,7 +153,8 @@ def alerte_version(version_catalogue=""):
         else:
             messages.append(f"Patch du jeu détecté (build {jeu['change']}) : pense à cliquer sur « Mettre à jour la traduction ».")
     catalogue = version_majeure(version_catalogue)
-    if majeure and catalogue and catalogue != majeure:
+    # Le site a souvent du retard sur le jeu : inutile de reclamer une version qu'il n'a pas encore.
+    if majeure and catalogue and catalogue != majeure and version_source and version_source != version_catalogue:
         messages.append(f"Le catalogue des plans date de la {catalogue} : clique sur « Mettre à jour le catalogue ».")
     if os.path.isfile(base("LIVE")) and os.path.isdir(os.path.join(JEU, "LIVE")) and \
             not os.path.isfile(os.path.join(dossier_jeu("LIVE"), "global.ini")):
@@ -533,7 +536,7 @@ class Traduction:
         bases = {c: os.path.isfile(base(c)) for c in CANAUX}
         dates = {c: datetime.fromtimestamp(os.path.getmtime(base(c))).strftime("%d/%m %H:%M")
                  for c in CANAUX if bases[c]}
-        alerte = alerte_version((self.app.catalog or {}).get("version", ""))
+        alerte = alerte_version((self.app.catalog or {}).get("version", ""), self.app.version_source())
         return {**self.etat, "bases": bases, "dates": dates, "alerte": alerte, "source": source_principale(),
                 "sources": {k: v[0] for k, v in PACKS.items()}}
 

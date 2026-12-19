@@ -48,6 +48,7 @@ API = "https://api.star-citizen.wiki/api/"
 USER_AGENT = "sc-plans/1.0 (outil personnel)"
 MAX_BODY_BYTES = 20 * 1024 * 1024
 MAX_RAW_BYTES = 64 * 1024 * 1024
+SOURCE_INTERVALLE = 3600  # secondes entre deux lectures de la version du site
 CATALOG_SCHEMA = 3  # 2 : ajout des photos ; 3 : ajout des recettes
 INI_KEY = "crafting_hud_notification_received_blueprint"
 # Le pack de langue peut changer : ces textes restent reconnus dans tous les cas.
@@ -395,6 +396,12 @@ def api_pages(endpoint, avance=lambda page, total: None):
         page += 1
 
 
+def version_en_ligne():
+    """Version des plans que donnerait un telechargement maintenant."""
+    rows = api_get(f"{API}blueprints?page%5Bsize%5D=1")["data"]
+    return rows[0].get("game_version", "") if rows else ""
+
+
 def build_catalog(progress=lambda text, pct=None: None):
     """progress(texte, pourcentage) : les etapes ont un poids fixe, du plus long au plus court."""
     progress("Téléchargement des plans", 0)
@@ -563,6 +570,7 @@ class App:
         saved = read_json(CATALOG_PATH, {})
         self.catalog = saved if saved.get("schema") == CATALOG_SCHEMA else read_json(BUNDLED_CATALOG_PATH, {})
         self.task = {"running": False, "text": "", "error": ""}
+        self.source, self.source_lue = "", None
         self.reindex()
 
     def reindex(self):
@@ -681,6 +689,22 @@ class App:
                 self.state["ranks"][faction] = value
             write_json(STATE_PATH, self.state)
 
+    def version_source(self):
+        """Version proposee par le site, relue en arriere-plan au plus une fois par heure. "" si inconnue."""
+        with self.lock:
+            if self.source_lue is not None and time.monotonic() - self.source_lue < SOURCE_INTERVALLE:
+                return self.source
+            self.source_lue = time.monotonic()
+
+        def worker():
+            try:
+                self.source = version_en_ligne()
+            except Exception:  # hors ligne : on reessaiera dans une heure
+                pass
+
+        threading.Thread(target=worker, daemon=True).start()
+        return self.source
+
     def update_catalog(self):
         with self.lock:
             if self.task["running"]:
@@ -694,6 +718,7 @@ class App:
                 write_json(CATALOG_PATH, catalog)
                 with self.lock:
                     self.catalog = catalog
+                    self.source = catalog["version"]
                     self.reindex()
                 self.task = {"running": False, "text": "Catalogue à jour", "error": "", "pct": 100}
             except Exception as exc:
